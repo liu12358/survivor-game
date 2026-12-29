@@ -454,9 +454,16 @@ func _start_game() -> void:
 	_boss_countdown_active = false
 	_game_ended = false
 	_game_settled = false
+	_settled_gold = 0
+	_settled_kills = 0
+	_settled_survival = 0.0
 	_total_game_time = 0.0
 	_next_boss_time = BOSS_SPAWN_TIME
 	_last_countdown_tick = -1
+	if has_node("/root/AudioManager"):
+		var am = get_node("/root/AudioManager")
+		am.set_bgm_ducked(false)
+		am.play_bgm_track("battle")
 
 	# 强制重置全局状态（防止残留）
 	Engine.time_scale = 1.0
@@ -590,6 +597,8 @@ func _grant_starting_weapon() -> void:
 func _spawn_boss() -> void:
 	_boss_spawned = true
 	EventBus.boss_spawned.emit()
+	if has_node("/root/AudioManager"):
+		get_node("/root/AudioManager").play_bgm_track("boss")
 	EventBus.screen_shake_requested.emit(12.0, 0.5)
 
 	# BOSS降临音效
@@ -789,6 +798,8 @@ func _make_wave_tex() -> Texture2D:
 
 
 func _on_boss_killed() -> void:
+	if has_node("/root/AudioManager"):
+		get_node("/root/AudioManager").play_bgm_track("battle")
 	SaveSystem.unlock_character("argo")  # 击杀 BOSS 解锁剑圣
 	_ach("kill_boss")
 
@@ -858,16 +869,20 @@ func _drop_mega_chest() -> void:
 
 
 func _show_mega_hint() -> void:
+	# 挂到 HUD（CanvasLayer）而非世界坐标，确保玩家远离原点时也能看到提示
+	var host: Node = get_node_or_null("HUD")
+	if not host:
+		host = get_tree().current_scene
 	var label := Label.new()
 	label.text = "🌀 融合之力！下一轮升级触发双重超武！"
-	label.add_theme_font_size_override("font_size", 28)
+	label.add_theme_font_size_override("font_size", 26)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	label.offset_top = 120
-	label.modulate = Color(0.8, 0.5, 1.0, 0)
-	label.z_index = 100
-	get_tree().current_scene.add_child(label)
-	var t := create_tween()
+	label.modulate = Color(0.85, 0.55, 1.0, 0)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.add_child(label)
+	var t := label.create_tween()
 	t.tween_property(label, "modulate:a", 1.0, 0.3)
 	t.tween_interval(3.0)
 	t.tween_property(label, "modulate:a", 0.0, 0.5)
@@ -892,6 +907,33 @@ func _make_chest_tex() -> Texture2D:
 	return _chest_tex
 
 
+var _settled_gold: int = 0
+var _settled_kills: int = 0
+var _settled_survival: float = 0.0
+
+func _record_incremental_settlement() -> void:
+	"""增量写入存档，避免通关后转入无尽模式再次阵亡时重复计算第一阶段收益"""
+	var delta_gold := maxi(0, GameState.gold_earned - _settled_gold)
+	var delta_kills := maxi(0, GameState.kills - _settled_kills)
+	var delta_time := maxf(0.0, _total_game_time - _settled_survival)
+	if _settled_survival > 0.0:
+		# 已结算过通关局：仅追加增量金币/击杀/时长，不重复增加 total_games
+		SaveSystem.data["total_gold"] += delta_gold
+		SaveSystem.data["total_kills"] += delta_kills
+		SaveSystem.data["total_playtime"] = float(SaveSystem.data.get("total_playtime", 0.0)) + delta_time
+		if _total_game_time > float(SaveSystem.data.get("highest_survival", 0.0)):
+			SaveSystem.data["highest_survival"] = _total_game_time
+		if SaveSystem.data["total_kills"] >= 10000:
+			SaveSystem.unlock_character("selene")
+		GameState.total_playtime = float(SaveSystem.data["total_playtime"])
+		SaveSystem.save_game()
+	else:
+		SaveSystem.add_game_result(GameState.gold_earned, GameState.kills, _total_game_time)
+	_settled_gold = GameState.gold_earned
+	_settled_kills = GameState.kills
+	_settled_survival = _total_game_time
+
+
 func _game_victory() -> void:
 	if _game_settled:
 		return
@@ -912,14 +954,15 @@ func _game_victory() -> void:
 		"super_weapons": GameState.super_weapons.duplicate(),
 		"reason": "victory"
 	}
-	SaveSystem.add_game_result(GameState.gold_earned, GameState.kills, _total_game_time)
+	_record_incremental_settlement()
 	EventBus.game_over.emit("victory", stats)
 
 
 # D-7：关卡模式击杀 BOSS 后，允许玩家通过结算面板"继续无尽"按钮转入无尽模式
 func _transition_to_endless() -> void:
-	# 恢复游戏循环
+	# 恢复游戏循环并允许无尽阶段最终阵亡时再次弹出结算（增量记账）
 	_game_ended = false
+	_game_settled = false
 	GameState.is_game_over = false
 	GameState.is_paused = false
 	GameState.modal_active = false
@@ -930,6 +973,10 @@ func _transition_to_endless() -> void:
 	# 重置 BOSS 生成状态：5 分钟后刷新下一个 BOSS
 	_boss_spawned = false
 	_next_boss_time = _total_game_time + INFINITE_BOSS_INTERVAL
+	# 同步刷新 HUD 模式标签
+	var hud = get_node_or_null("HUD")
+	if hud and hud.get("mode_label"):
+		hud.mode_label.text = "♾️ 无尽"
 
 
 # UI "继续无尽"按钮入口：从胜利结算转入无尽模式并隐藏结算面板
@@ -956,7 +1003,7 @@ func _game_defeat() -> void:
 		"super_weapons": GameState.super_weapons.duplicate(),
 		"reason": "death"
 	}
-	SaveSystem.add_game_result(GameState.gold_earned, GameState.kills, _total_game_time)
+	_record_incremental_settlement()
 	EventBus.game_over.emit("death", stats)
 
 

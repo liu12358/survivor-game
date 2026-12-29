@@ -14,8 +14,10 @@ var ui_player: AudioStreamPlayer
 
 var _sfx_cache: Dictionary = {}
 var _sfx_loaded: bool = false
-# BGM 淡入淡出 tween 跟踪
+# BGM 淡入淡出 tween 跟踪与当前曲目
 var _bgm_fade_tween: Tween = null
+var _current_bgm_track: String = ""
+var _bgm_ducked: bool = false
 # SFX 去重：记录每种音效最后一次播放的帧号
 var _sfx_last_play: Dictionary = {}
 # 需要去重的高频音效（同帧/相邻帧同类型不重复播放）
@@ -30,6 +32,23 @@ func _ready() -> void:
 	call_deferred("_preload_sfx")
 
 
+func _exit_tree() -> void:
+	if _bgm_fade_tween:
+		_bgm_fade_tween.kill()
+		_bgm_fade_tween = null
+	if bgm_player:
+		bgm_player.stop()
+		bgm_player.stream = null
+	for p in sfx_players:
+		if p:
+			p.stop()
+			p.stream = null
+	if ui_player:
+		ui_player.stop()
+		ui_player.stream = null
+	_sfx_cache.clear()
+
+
 func _setup_players() -> void:
 	# 创建独立的 BGM / SFX / UI 总线（若不存在），便于分别调节音量
 	_ensure_bus("BGM")
@@ -38,6 +57,7 @@ func _setup_players() -> void:
 
 	bgm_player = AudioStreamPlayer.new()
 	bgm_player.bus = "BGM"
+	bgm_player.process_mode = Node.PROCESS_MODE_ALWAYS  # 暂停时 BGM 持续柔和播放
 	add_child(bgm_player)
 
 	for i in range(8):
@@ -184,6 +204,44 @@ func play_ui_sound(stream: AudioStream = null) -> void:
 
 # ─── BGM ───
 
+func play_bgm_track(track_name: String) -> void:
+	"""按轨道名自动加载 res://assets/audio/bgm/{track_name}_bgm.{ogg,mp3,wav} 并循环播放"""
+	if track_name == _current_bgm_track and bgm_player and bgm_player.playing:
+		return
+	var exts := ["ogg", "mp3", "wav"]
+	var stream: AudioStream = null
+	for ext in exts:
+		var path := "res://assets/audio/bgm/%s_bgm.%s" % [track_name, ext]
+		if ResourceLoader.exists(path):
+			stream = load(path)
+			if stream:
+				break
+	if not stream:
+		# 尚未放入音乐文件时静默跳过，零报错
+		_current_bgm_track = ""
+		return
+	# 开启循环（兼容 OggVorbis / MP3 / WAV）
+	if "loop" in stream:
+		stream.loop = true
+	elif "loop_mode" in stream:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	_current_bgm_track = track_name
+	play_bgm(stream)
+
+
+func set_bgm_ducked(ducked: bool) -> void:
+	"""暂停或升级选卡时柔和压低 BGM 音量"""
+	if _bgm_ducked == ducked:
+		return
+	_bgm_ducked = ducked
+	if not bgm_player or not bgm_player.playing:
+		return
+	if _bgm_fade_tween:
+		_bgm_fade_tween.kill()
+	_bgm_fade_tween = create_tween()
+	_bgm_fade_tween.tween_property(bgm_player, "volume_db", -8.0 if ducked else 0.0, 0.25)
+
+
 func play_bgm(stream: AudioStream) -> void:
 	if bgm_player and stream:
 		# 新播放前杀掉旧 tween，避免淡变冲突
@@ -192,11 +250,12 @@ func play_bgm(stream: AudioStream) -> void:
 		bgm_player.stream = stream
 		bgm_player.volume_db = -40.0  # 静音起步
 		bgm_player.play()
-		# 淡入到 0dB（最终音量由 BGM 总线控制，避免 bgm_volume=0 时向 -INF 插值）
+		# 淡入到目标音量（最终音量由 BGM 总线控制，避免 bgm_volume=0 时向 -INF 插值）
 		_bgm_fade_tween = create_tween()
-		_bgm_fade_tween.tween_property(bgm_player, "volume_db", 0.0, 0.5)
+		_bgm_fade_tween.tween_property(bgm_player, "volume_db", -8.0 if _bgm_ducked else 0.0, 0.5)
 
 func stop_bgm() -> void:
+	_current_bgm_track = ""
 	if _bgm_fade_tween:
 		_bgm_fade_tween.kill()
 	_bgm_fade_tween = create_tween()

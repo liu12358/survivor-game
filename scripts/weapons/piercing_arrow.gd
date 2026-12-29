@@ -20,26 +20,30 @@ func _initialize() -> void:
 func _attack() -> void:
 	if not target or not is_instance_valid(target):
 		return
-	var proj = _acquire_projectile()
-	if not proj:
-		return
-	proj.global_position = global_position
-	proj.direction = global_position.direction_to(target.global_position)
-	proj.speed = projectile_speed
-	proj.damage = get_damage_with_bonus()
-	proj.penetration = penetration
-	proj.lifetime = 3.0
-	proj.crit_chance = get_total_crit_chance()
-	proj.crit_mult = get_total_crit_mult()
-	proj.lifesteal = get_total_lifesteal()
-	if proj.has_method("set_projectile_color"):
-		if is_super_weapon:
-			proj.set_projectile_color(Color(1.0, 0.95, 0.5))
-		else:
-			proj.set_projectile_color(Color(0.6, 1.0, 0.6))
-	if proj.has_method("set_projectile_scale"):
-		proj.set_projectile_scale(2.0 if is_super_weapon else 1.0)
-	proj.activate()
+	var base_dir := global_position.direction_to(target.global_position)
+	# 超武「万箭齐发」同时扇形发射 3 支箭，与图鉴描述一致
+	var angles: Array[float] = [-0.16, 0.0, 0.16] if is_super_weapon else [0.0]
+	for ang in angles:
+		var proj = _acquire_projectile()
+		if not proj:
+			continue
+		proj.global_position = global_position
+		proj.direction = base_dir.rotated(ang)
+		proj.speed = projectile_speed
+		proj.damage = get_damage_with_bonus()
+		proj.penetration = penetration
+		proj.lifetime = 3.0
+		proj.crit_chance = get_total_crit_chance()
+		proj.crit_mult = get_total_crit_mult()
+		proj.lifesteal = get_total_lifesteal()
+		if proj.has_method("set_projectile_color"):
+			if is_super_weapon:
+				proj.set_projectile_color(Color(1.0, 0.95, 0.5))
+			else:
+				proj.set_projectile_color(Color(0.6, 1.0, 0.6))
+		if proj.has_method("set_projectile_scale"):
+			proj.set_projectile_scale(2.0 if is_super_weapon else 1.0)
+		proj.activate()
 
 
 func _apply_level_stats() -> void:

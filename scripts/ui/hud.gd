@@ -8,6 +8,7 @@ const PASSIVE_ICONS := {"max_hp": "❤️", "speed": "👟", "magnet": "🧲", "
 
 var equip_box: VBoxContainer
 var hp_bar: ProgressBar
+var shield_bar: ProgressBar
 var hp_label: Label
 var exp_bar: ProgressBar
 var level_label: Label
@@ -18,6 +19,7 @@ var enemy_label: Label
 var mode_label: Label
 var boss_hp_bar: ProgressBar
 var boss_name_label: Label
+var _boss_banner: PanelContainer
 var low_hp_overlay: ColorRect
 
 var _low_hp_tween: Tween
@@ -48,12 +50,13 @@ func _process(_delta: float) -> void:
 	if GameState.is_game_over:
 		return
 
-	# 怪物数量每0.5秒更新
+	# 怪物数量每0.5秒更新（使用分组缓存）
 	_enemy_count_timer += _delta
 	if _enemy_count_timer >= 0.5:
 		_enemy_count_timer = 0.0
-		var count = get_tree().get_nodes_in_group("enemy").size()
+		var count = GameState.get_cached_group("enemy").size()
 		enemy_label.text = "怪物: %d" % count
+		_update_shield_display()
 
 	# DPS 每秒计算一次
 	_dps_timer += _delta
@@ -73,13 +76,35 @@ func _create_ui() -> void:
 	low_hp_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(low_hp_overlay)
 
+	# ─── 顶部通栏经验条（屏幕最顶部全宽流光横条）───
+	exp_bar = ProgressBar.new()
+	exp_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	exp_bar.custom_minimum_size = Vector2(0, 8)
+	exp_bar.offset_bottom = 8
+	exp_bar.show_percentage = false
+	exp_bar.min_value = 0
+	exp_bar.max_value = 100
+	exp_bar.value = 0
+	exp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var exp_bg = StyleBoxFlat.new()
+	exp_bg.bg_color = Color(0.06, 0.08, 0.14, 0.85)
+	exp_bar.add_theme_stylebox_override("background", exp_bg)
+
+	var exp_fill = StyleBoxFlat.new()
+	exp_fill.bg_color = Color(0.28, 0.65, 1.0)
+	exp_fill.border_width_bottom = 1
+	exp_fill.border_color = Color(0.6, 0.88, 1.0, 0.8)
+	exp_bar.add_theme_stylebox_override("fill", exp_fill)
+	add_child(exp_bar)
+
 	# ─── 主容器 ───
 	var margin = MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 12)
-	margin.add_theme_constant_override("margin_top", 8)
-	margin.add_theme_constant_override("margin_right", 12)
-	margin.add_theme_constant_override("margin_bottom", 8)
+	margin.add_theme_constant_override("margin_left", 14)
+	margin.add_theme_constant_override("margin_top", 14)
+	margin.add_theme_constant_override("margin_right", 14)
+	margin.add_theme_constant_override("margin_bottom", 10)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(margin)
 
@@ -125,40 +150,39 @@ func _create_ui() -> void:
 
 	left_panel.add_child(hp_bar)
 
+	# 护盾叠加条（叠在 HP 条上方，护盾 > 0 时显示蓝色能量层）
+	shield_bar = ProgressBar.new()
+	shield_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shield_bar.show_percentage = false
+	shield_bar.min_value = 0
+	shield_bar.max_value = GameState.max_hp
+	shield_bar.value = 0
+	shield_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shield_bar.visible = false
+	var sh_bg = StyleBoxEmpty.new()
+	shield_bar.add_theme_stylebox_override("background", sh_bg)
+	var sh_fill = StyleBoxFlat.new()
+	sh_fill.bg_color = Color(0.25, 0.72, 1.0, 0.55)
+	sh_fill.border_width_top = 2
+	sh_fill.border_color = Color(0.7, 0.95, 1.0, 0.9)
+	sh_fill.corner_radius_top_left = 4
+	sh_fill.corner_radius_top_right = 4
+	sh_fill.corner_radius_bottom_left = 4
+	sh_fill.corner_radius_bottom_right = 4
+	shield_bar.add_theme_stylebox_override("fill", sh_fill)
+	hp_bar.add_child(shield_bar)
+
 	hp_label = Label.new()
 	hp_label.text = "100 / 100"
 	hp_label.add_theme_font_size_override("font_size", 12)
+	hp_label.add_theme_color_override("font_shadow_color", Color.BLACK)
+	hp_label.add_theme_constant_override("shadow_offset_x", 1)
+	hp_label.add_theme_constant_override("shadow_offset_y", 1)
 	hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hp_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hp_bar.add_child(hp_label)
-
-	# EXP条
-	exp_bar = ProgressBar.new()
-	exp_bar.custom_minimum_size = Vector2(300, 10)
-	exp_bar.show_percentage = false
-	exp_bar.min_value = 0
-	exp_bar.max_value = 100
-	exp_bar.value = 0
-
-	var exp_bg = StyleBoxFlat.new()
-	exp_bg.bg_color = Color(0.1, 0.1, 0.15, 0.7)
-	exp_bg.corner_radius_top_left = 3
-	exp_bg.corner_radius_top_right = 3
-	exp_bg.corner_radius_bottom_left = 3
-	exp_bg.corner_radius_bottom_right = 3
-	exp_bar.add_theme_stylebox_override("background", exp_bg)
-
-	var exp_fill = StyleBoxFlat.new()
-	exp_fill.bg_color = Color(0.3, 0.5, 1.0)
-	exp_fill.corner_radius_top_left = 3
-	exp_fill.corner_radius_top_right = 3
-	exp_fill.corner_radius_bottom_left = 3
-	exp_fill.corner_radius_bottom_right = 3
-	exp_bar.add_theme_stylebox_override("fill", exp_fill)
-
-	left_panel.add_child(exp_bar)
 
 	# ─── 中间弹性间距 ───
 	var spacer = Control.new()
@@ -287,6 +311,36 @@ func _create_ui() -> void:
 
 	boss_box.add_child(boss_hp_bar)
 
+	# ─── BOSS 登场全宽警示横幅（默认隐藏）───
+	_boss_banner = PanelContainer.new()
+	_boss_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_boss_banner.offset_top = 128
+	_boss_banner.offset_left = -260
+	_boss_banner.offset_right = 260
+	_boss_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_banner.visible = false
+	var b_style = StyleBoxFlat.new()
+	b_style.bg_color = Color(0.28, 0.04, 0.14, 0.88)
+	b_style.border_width_top = 2
+	b_style.border_width_bottom = 2
+	b_style.border_color = Color(1.0, 0.25, 0.4, 0.9)
+	b_style.corner_radius_top_left = 8
+	b_style.corner_radius_top_right = 8
+	b_style.corner_radius_bottom_left = 8
+	b_style.corner_radius_bottom_right = 8
+	b_style.content_margin_left = 24
+	b_style.content_margin_right = 24
+	b_style.content_margin_top = 10
+	b_style.content_margin_bottom = 10
+	_boss_banner.add_theme_stylebox_override("panel", b_style)
+	var b_lbl = Label.new()
+	b_lbl.text = "⚠  暗影领主降临  ⚠"
+	b_lbl.add_theme_font_size_override("font_size", 24)
+	b_lbl.modulate = Color(1.0, 0.82, 0.85)
+	b_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_banner.add_child(b_lbl)
+	add_child(_boss_banner)
+
 	# 装备栏（左下角，显示武器/被动）
 	equip_box = VBoxContainer.new()
 	equip_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -337,7 +391,7 @@ func _update_hp_display(cur: float = -1.0) -> void:
 		cur = GameState.current_hp
 	hp_bar.max_value = GameState.max_hp
 	_tween_hp_bar(max(0, cur))
-	hp_label.text = "%d / %d" % [int(max(0, cur)), int(GameState.max_hp)]
+	_update_shield_display(cur)
 
 	# HP条颜色：绿→黄→红
 	var pct = cur / max(GameState.max_hp, 1.0)
@@ -460,6 +514,21 @@ func _hide_low_hp_warning() -> void:
 		t.tween_callback(func(): low_hp_overlay.visible = false)
 
 
+func _update_shield_display(cur_hp: float = -1.0) -> void:
+	if cur_hp < 0:
+		cur_hp = GameState.current_hp
+	var sh := maxf(0.0, GameState.shield_hp)
+	if shield_bar:
+		shield_bar.max_value = maxf(1.0, GameState.max_hp)
+		shield_bar.value = minf(sh, GameState.max_hp)
+		shield_bar.visible = sh > 0.5
+	if hp_label:
+		if sh > 0.5:
+			hp_label.text = "%d / %d  (+%d🛡)" % [int(maxf(0.0, cur_hp)), int(GameState.max_hp), int(sh)]
+		else:
+			hp_label.text = "%d / %d" % [int(maxf(0.0, cur_hp)), int(GameState.max_hp)]
+
+
 func _on_boss_spawned() -> void:
 	var bb = get_node_or_null("BossBox")
 	if bb:
@@ -473,6 +542,15 @@ func _on_boss_spawned() -> void:
 		_boss_bar_tween = create_tween().set_parallel(true)
 		_boss_bar_tween.tween_property(bb, "modulate:a", 1.0, 0.3).set_trans(Tween.TRANS_BACK)
 		_boss_bar_tween.tween_property(bb, "offset_top", 44, 0.3).set_trans(Tween.TRANS_BACK)
+	# 弹出 2.2 秒 Boss 登场警示横幅
+	if _boss_banner:
+		_boss_banner.visible = true
+		_boss_banner.modulate.a = 0.0
+		var bt = _boss_banner.create_tween()
+		bt.tween_property(_boss_banner, "modulate:a", 1.0, 0.25)
+		bt.tween_interval(1.6)
+		bt.tween_property(_boss_banner, "modulate:a", 0.0, 0.35)
+		bt.tween_callback(func(): _boss_banner.visible = false)
 
 
 func _on_boss_hp_changed(cur: float, mx: float) -> void:

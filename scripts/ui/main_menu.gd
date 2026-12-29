@@ -6,6 +6,10 @@ var gt: Tween = null  # 标题光效循环 tween
 
 func _ready() -> void:
 	_create_ui()
+	if has_node("/root/AudioManager"):
+		var am = get_node("/root/AudioManager")
+		am.set_bgm_ducked(false)
+		am.play_bgm_track("menu")
 
 
 func _create_ui() -> void:
@@ -64,60 +68,87 @@ func _create_ui() -> void:
 
 	var center = CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.offset_top = 50
-	center.offset_bottom = -28
+	center.offset_top = 122
+	center.offset_bottom = -58
 	add_child(center)
+
+	# 左右双栏：左侧模式与主入口，右侧常驻出战配置卡片（720p 下零溢出、一目了然）
+	var main_hbox = HBoxContainer.new()
+	main_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	main_hbox.add_theme_constant_override("separation", 36)
+	center.add_child(main_hbox)
 
 	var vbox = VBoxContainer.new()
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 8)
-	center.add_child(vbox)
+	vbox.add_theme_constant_override("separation", 10)
+	main_hbox.add_child(vbox)
 
-	var level_btn = _make_button("🏰 关卡模式 — 存活 15 分钟", Color(0.2, 0.5, 0.8))
+	var level_btn = _make_button("🏰 关卡模式 — 存活 15 分钟", Color(0.2, 0.5, 0.85))
 	level_btn.pressed.connect(func(): _start_game("level"))
 	vbox.add_child(level_btn)
 
-	var inf_btn = _make_button("♾️ 无尽模式 — 无限挑战", Color(0.7, 0.3, 0.6))
+	var inf_btn = _make_button("♾️ 无尽模式 — 无限挑战", Color(0.7, 0.3, 0.65))
 	inf_btn.pressed.connect(func(): _start_game("infinite"))
 	vbox.add_child(inf_btn)
 
-	var settings_toggle = _make_button("⚙️ 局前设置 ▼", Color(0.3, 0.4, 0.5))
-	vbox.add_child(settings_toggle)
+	var spacer1 = Control.new()
+	spacer1.custom_minimum_size = Vector2(0, 6)
+	vbox.add_child(spacer1)
+
+	var shop_btn = _make_button("🛒 星尘商店", Color(0.65, 0.45, 0.12))
+	shop_btn.pressed.connect(_on_shop)
+	vbox.add_child(shop_btn)
+
+	var codex_btn = _make_button("📖 图鉴 · 武器/怪物", Color(0.25, 0.52, 0.55))
+	codex_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/codex.tscn"))
+	vbox.add_child(codex_btn)
+
+	var settings_btn = _make_button("⚙️ 设置", Color(0.32, 0.36, 0.48))
+	settings_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/settings.tscn"))
+	vbox.add_child(settings_btn)
+
+	var quit_btn = _make_button("🚪 退出", Color(0.45, 0.16, 0.18))
+	quit_btn.pressed.connect(_on_quit)
+	vbox.add_child(quit_btn)
+
+	# 右栏：出战配置卡片
+	var config_card = PanelContainer.new()
+	config_card.custom_minimum_size = Vector2(460, 0)
+	var card_style = StyleBoxFlat.new()
+	card_style.bg_color = Color(0.08, 0.11, 0.18, 0.88)
+	card_style.border_width_left = 2
+	card_style.border_width_right = 2
+	card_style.border_width_top = 2
+	card_style.border_width_bottom = 2
+	card_style.border_color = Color(0.28, 0.42, 0.68, 0.65)
+	card_style.corner_radius_top_left = 14
+	card_style.corner_radius_top_right = 14
+	card_style.corner_radius_bottom_left = 14
+	card_style.corner_radius_bottom_right = 14
+	card_style.content_margin_left = 20
+	card_style.content_margin_right = 20
+	card_style.content_margin_top = 16
+	card_style.content_margin_bottom = 16
+	config_card.add_theme_stylebox_override("panel", card_style)
+	main_hbox.add_child(config_card)
+
 	var settings_box = VBoxContainer.new()
 	settings_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	settings_box.add_theme_constant_override("separation", 5)
-	settings_box.visible = false
-	vbox.add_child(settings_box)
-	settings_toggle.pressed.connect(func():
-		settings_box.visible = not settings_box.visible
-		settings_toggle.text = "⚙️ 局前设置 ▲" if settings_box.visible else "⚙️ 局前设置 ▼"
-	)
+	settings_box.add_theme_constant_override("separation", 8)
+	config_card.add_child(settings_box)
+
+	var cfg_title = Label.new()
+	cfg_title.text = "✦ 出战配置 ✦"
+	cfg_title.add_theme_font_size_override("font_size", 16)
+	cfg_title.modulate = Color(0.75, 0.88, 1.0)
+	cfg_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	settings_box.add_child(cfg_title)
 
 	_build_difficulty(settings_box)
 	_build_map(settings_box)
 	_build_character(settings_box)
 	_build_skin(settings_box)
 	_build_seed(settings_box)
-
-	var spacer1 = Control.new()
-	spacer1.custom_minimum_size = Vector2(0, 6)
-	vbox.add_child(spacer1)
-
-	var shop_btn = _make_button("🛒 星尘商店", Color(0.6, 0.4, 0.1))
-	shop_btn.pressed.connect(_on_shop)
-	vbox.add_child(shop_btn)
-
-	var codex_btn = _make_button("📖 图鉴 · 武器/怪物", Color(0.3, 0.5, 0.5))
-	codex_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/codex.tscn"))
-	vbox.add_child(codex_btn)
-
-	var settings_btn = _make_button("⚙️ 设置", Color(0.3, 0.3, 0.4))
-	settings_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/settings.tscn"))
-	vbox.add_child(settings_btn)
-
-	var quit_btn = _make_button("🚪 退出", Color(0.3, 0.1, 0.1))
-	quit_btn.pressed.connect(_on_quit)
-	vbox.add_child(quit_btn)
 
 	var stats_label = Label.new()
 	var s = SaveSystem.data
@@ -345,7 +376,14 @@ func _make_button(text: String, color: Color) -> Button:
 	pressed.bg_color = Color(color.r * 0.4, color.g * 0.4, color.b * 0.4, 0.9)
 	btn.add_theme_stylebox_override("pressed", pressed)
 
-	# 按钮点击音效
+	# 悬停微缩放动效 + 点击音效
+	btn.pivot_offset = btn.custom_minimum_size * 0.5
+	btn.mouse_entered.connect(func():
+		btn.create_tween().tween_property(btn, "scale", Vector2(1.03, 1.03), 0.08)
+	)
+	btn.mouse_exited.connect(func():
+		btn.create_tween().tween_property(btn, "scale", Vector2.ONE, 0.08)
+	)
 	btn.pressed.connect(func():
 		if has_node("/root/AudioManager"):
 			get_node("/root/AudioManager").play_sfx_ui_click()

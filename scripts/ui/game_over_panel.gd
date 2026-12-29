@@ -3,9 +3,10 @@
 extends CanvasLayer
 
 var _overlay: ColorRect
-var _panel: Panel
+var _panel: PanelContainer
 var _title_label: Label
-var _stats_container: VBoxContainer
+var _stats_grid: GridContainer
+var _comment_label: Label
 var _restart_button: Button
 var _continue_endless_button: Button
 var _show_tween: Tween = null
@@ -29,57 +30,71 @@ func _create_ui() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(center)
 
-	_panel = Panel.new()
-	_panel.custom_minimum_size = Vector2(450, 380)
+	_panel = PanelContainer.new()
+	_panel.custom_minimum_size = Vector2(560, 0)
 	center.add_child(_panel)
 
 	_panel.add_theme_stylebox_override("panel", GameState.get_shared_panel_style())
 
 	var vbox = VBoxContainer.new()
-	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 12)
+	vbox.add_theme_constant_override("separation", 10)
 	_panel.add_child(vbox)
 
 	_title_label = Label.new()
 	_title_label.text = ""
-	_title_label.add_theme_font_size_override("font_size", 32)
+	_title_label.add_theme_font_size_override("font_size", 30)
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(_title_label)
 
 	var sep1 = HSeparator.new()
 	vbox.add_child(sep1)
 
-	_stats_container = VBoxContainer.new()
-	_stats_container.add_theme_constant_override("separation", 8)
-	_stats_container.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_child(_stats_container)
+	# 2列紧凑网格显示统计数据，720p 下自适应高度绝不溢出边框
+	_stats_grid = GridContainer.new()
+	_stats_grid.columns = 2
+	_stats_grid.add_theme_constant_override("h_separation", 24)
+	_stats_grid.add_theme_constant_override("v_separation", 6)
+	vbox.add_child(_stats_grid)
+
+	_comment_label = Label.new()
+	_comment_label.text = ""
+	_comment_label.add_theme_font_size_override("font_size", 14)
+	_comment_label.modulate = Color(0.8, 0.85, 0.95)
+	_comment_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_comment_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(_comment_label)
 
 	var spacer = Control.new()
-	spacer.custom_minimum_size = Vector2(0, 12)
+	spacer.custom_minimum_size = Vector2(0, 6)
 	vbox.add_child(spacer)
+
+	var btn_row = HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_row.add_theme_constant_override("separation", 12)
+	vbox.add_child(btn_row)
 
 	# 继续无尽模式按钮（仅通关时显示）
 	_continue_endless_button = Button.new()
-	_continue_endless_button.text = "继续无尽"
-	_continue_endless_button.custom_minimum_size = Vector2(200, 44)
-	_continue_endless_button.add_theme_font_size_override("font_size", 18)
+	_continue_endless_button.text = "♾️ 继续无尽"
+	_continue_endless_button.custom_minimum_size = Vector2(160, 42)
+	_continue_endless_button.add_theme_font_size_override("font_size", 16)
 	_continue_endless_button.visible = false
-	vbox.add_child(_continue_endless_button)
+	btn_row.add_child(_continue_endless_button)
 	_continue_endless_button.pressed.connect(_on_continue_endless)
 
 	_restart_button = Button.new()
-	_restart_button.text = "再战一局"
-	_restart_button.custom_minimum_size = Vector2(200, 44)
-	_restart_button.add_theme_font_size_override("font_size", 18)
-	vbox.add_child(_restart_button)
+	_restart_button.text = "🔄 再战一局"
+	_restart_button.custom_minimum_size = Vector2(160, 42)
+	_restart_button.add_theme_font_size_override("font_size", 16)
+	btn_row.add_child(_restart_button)
 	_restart_button.pressed.connect(_on_restart)
 
 	var menu_btn = Button.new()
-	menu_btn.text = "返回主菜单"
-	menu_btn.custom_minimum_size = Vector2(200, 44)
+	menu_btn.text = "🏠 返回主菜单"
+	menu_btn.custom_minimum_size = Vector2(160, 42)
 	menu_btn.add_theme_font_size_override("font_size", 16)
-	vbox.add_child(menu_btn)
+	btn_row.add_child(menu_btn)
 	menu_btn.pressed.connect(_on_main_menu)
 
 
@@ -93,7 +108,7 @@ func _show_game_over(reason: String, stats: Dictionary) -> void:
 	Engine.time_scale = 1.0   # 取消死亡慢动作残留（暂停由 paused 负责）
 
 	# 清除旧统计
-	for child in _stats_container.get_children():
+	for child in _stats_grid.get_children():
 		child.queue_free()
 
 	var kills = stats.get("kills", GameState.kills)
@@ -148,13 +163,7 @@ func _show_game_over(reason: String, stats: Dictionary) -> void:
 		_add_stat("击杀效率", "%.1f 只/分钟" % kill_per_min)
 
 	# 结算文案
-	var comment = Label.new()
-	comment.text = _get_comment(survival, reason)
-	comment.add_theme_font_size_override("font_size", 15)
-	comment.modulate = Color(0.8, 0.8, 0.9)
-	comment.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	comment.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_stats_container.add_child(comment)
+	_comment_label.text = _get_comment(survival, reason)
 
 	# 出现动画：缩放 + 淡入
 	_panel.pivot_offset = _panel.size / 2
@@ -173,26 +182,26 @@ func _show_game_over(reason: String, stats: Dictionary) -> void:
 
 func _add_stat(label_text: String, value_text: String) -> void:
 	var row = HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 16)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 8)
 
 	var l = Label.new()
-	l.text = label_text
-	l.add_theme_font_size_override("font_size", 15)
-	l.modulate = Color(0.6, 0.65, 0.75)
-	l.custom_minimum_size = Vector2(120, 0)
+	l.text = label_text + ":"
+	l.add_theme_font_size_override("font_size", 14)
+	l.modulate = Color(0.65, 0.72, 0.82)
+	l.custom_minimum_size = Vector2(96, 0)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(l)
 
 	var v = Label.new()
 	v.text = value_text
-	v.add_theme_font_size_override("font_size", 18)
+	v.add_theme_font_size_override("font_size", 16)
 	v.modulate = Color(1.0, 1.0, 1.0)
-	v.custom_minimum_size = Vector2(120, 0)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	row.add_child(v)
 
-	_stats_container.add_child(row)
+	_stats_grid.add_child(row)
 
 
 func _get_time_from_seconds(sec: float) -> String:

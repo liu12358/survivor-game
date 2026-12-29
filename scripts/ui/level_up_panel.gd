@@ -45,6 +45,19 @@ const WEAPON_INFO = {
 }
 const ALL_WEAPONS = ["magic_bolt", "fire_ring", "lightning_chain", "ice_storm", "holy_spear", "poison_cloud", "sword_orbit", "piercing_arrow", "lava_zone"]
 
+# ─── 超武合成配方（与图鉴 codex.gd 100% 统一，单一数据源：提示与实际合成共用）───
+const SUPER_RECIPES = {
+	"magic_bolt":      {"partner": "exp_bonus",  "partner_name": "💎经验加成", "super": "星爆"},
+	"fire_ring":       {"partner": "armor",      "partner_name": "🛡️铁壁",    "super": "炼狱"},
+	"lightning_chain": {"partner": "speed",      "partner_name": "👟疾步",    "super": "雷神之怒"},
+	"ice_storm":       {"partner": "max_hp",     "partner_name": "❤️生命强化", "super": "冰河纪元"},
+	"holy_spear":      {"partner": "armor",      "partner_name": "🛡️铁壁",    "super": "圣裁"},
+	"poison_cloud":    {"partner": "luck",       "partner_name": "🍀幸运",    "super": "瘟疫"},
+	"sword_orbit":     {"partner": "max_hp",     "partner_name": "❤️生命强化", "super": "剑刃风暴"},
+	"piercing_arrow":  {"partner": "armor",      "partner_name": "🛡️铁壁",    "super": "万箭齐发"},
+	"lava_zone":       {"partner": "shield_max", "partner_name": "🔰护盾",    "super": "熔岩之心"},
+}
+
 # ─── 词条定义 ───
 # 普通词条 15%概率
 const COMMON_AFFIXES = [
@@ -389,29 +402,65 @@ func _show_panel() -> void:
 	GameState.is_paused = true
 	GameState.modal_active = true
 
-	# 升级面板弹出音效
+	# 升级面板弹出音效 + BGM 柔和压低音量
 	if has_node("/root/AudioManager"):
-		get_node("/root/AudioManager").play_sfx_levelup()
+		var am = get_node("/root/AudioManager")
+		am.play_sfx_levelup()
+		am.set_bgm_ducked(true)
+
+
+func _get_synergy_hint(data: Dictionary) -> Dictionary:
+	"""返回 {text, ready}，用于在升级卡片底部展示超武合成配方提示"""
+	var ctype: String = data.get("type", "")
+	var cid: String = data.get("id", "")
+	if ctype in ["new_weapon", "weapon_upgrade"] and SUPER_RECIPES.has(cid):
+		var rec: Dictionary = SUPER_RECIPES[cid]
+		var has_partner: bool = GameState.active_passives.has(rec["partner"])
+		return {
+			"text": "⚡ 搭配 %s → %s" % [rec["partner_name"], rec["super"]],
+			"ready": has_partner
+		}
+	elif ctype == "passive":
+		# 优先提示玩家已持有的配对武器，否则回退第一个匹配配方
+		var fallback := {}
+		for wid in SUPER_RECIPES:
+			var rec: Dictionary = SUPER_RECIPES[wid]
+			if rec["partner"] == cid:
+				var winfo: Dictionary = WEAPON_INFO.get(wid, {"name": wid, "icon": "⚔️"})
+				var has_weapon: bool = GameState.active_weapons.has(wid)
+				var res := {
+					"text": "⚡ 搭配 %s%s → %s" % [winfo["icon"], winfo["name"], rec["super"]],
+					"ready": has_weapon
+				}
+				if has_weapon:
+					return res
+				if fallback.is_empty():
+					fallback = res
+		return fallback
+	return {}
 
 
 func _create_card(data: Dictionary, index: int) -> Control:
 	var panel = Panel.new()
-	panel.custom_minimum_size = Vector2(200, 280)
+	panel.custom_minimum_size = Vector2(215, 305)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var is_rare = data.get("affix", {}).size() > 0
+	var is_new_weapon = data.get("type") == "new_weapon"
+	var base_border := Color(0.85, 0.68, 0.15, 1) if is_rare else (Color(0.35, 0.72, 0.98, 1) if is_new_weapon else Color(0.38, 0.50, 0.72, 1))
+	var hover_border := Color(1.0, 0.88, 0.30, 1) if is_rare else (Color(0.55, 0.88, 1.0, 1) if is_new_weapon else Color(0.60, 0.80, 1.0, 1))
 
 	var style = StyleBoxFlat.new()
-	style.bg_color = Color(0.15, 0.18, 0.25, 0.95)
+	style.bg_color = Color(0.12, 0.15, 0.23, 0.96)
 	style.border_width_left = 2
 	style.border_width_right = 2
 	style.border_width_top = 2
 	style.border_width_bottom = 2
-	style.border_color = Color(0.7, 0.55, 0.1, 1) if is_rare else Color(0.4, 0.5, 0.7, 1)
-	style.corner_radius_top_left = 8
-	style.corner_radius_top_right = 8
-	style.corner_radius_bottom_left = 8
-	style.corner_radius_bottom_right = 8
+	style.border_color = base_border
+	style.corner_radius_top_left = 12
+	style.corner_radius_top_right = 12
+	style.corner_radius_bottom_left = 12
+	style.corner_radius_bottom_right = 12
 	style.content_margin_left = 12
 	style.content_margin_right = 12
 	style.content_margin_top = 12
@@ -486,18 +535,31 @@ func _create_card(data: Dictionary, index: int) -> Control:
 			max_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			vbox.add_child(max_label)
 
+	# 超武合成配方提示（持有配对另一半时金色高亮）
+	var syn := _get_synergy_hint(data)
+	if not syn.is_empty():
+		var syn_label = Label.new()
+		syn_label.text = syn["text"]
+		syn_label.add_theme_font_size_override("font_size", 11)
+		syn_label.modulate = Color(1.0, 0.88, 0.35) if syn["ready"] else Color(0.55, 0.65, 0.78)
+		syn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		syn_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		syn_label.custom_minimum_size = Vector2(185, 0)
+		vbox.add_child(syn_label)
+
 	# hover 效果
 	panel.mouse_entered.connect(func():
-		style.border_color = Color(0.9, 0.75, 0.2, 1) if is_rare else Color(0.6, 0.8, 1.0, 1)
-		style.bg_color = Color(0.2, 0.25, 0.35, 0.98)
-		style.shadow_size = 4
-		create_tween().tween_property(panel, "scale", Vector2(1.05, 1.05), 0.1)
+		style.border_color = hover_border
+		style.bg_color = Color(0.18, 0.23, 0.34, 0.98)
+		style.shadow_size = 6
+		style.shadow_color = Color(hover_border.r, hover_border.g, hover_border.b, 0.35)
+		panel.create_tween().tween_property(panel, "scale", Vector2(1.05, 1.05), 0.1)
 	)
 	panel.mouse_exited.connect(func():
-		style.border_color = Color(0.7, 0.55, 0.1, 1) if is_rare else Color(0.4, 0.5, 0.7, 1)
-		style.bg_color = Color(0.15, 0.18, 0.25, 0.95)
+		style.border_color = base_border
+		style.bg_color = Color(0.12, 0.15, 0.23, 0.96)
 		style.shadow_size = 0
-		create_tween().tween_property(panel, "scale", Vector2.ONE, 0.1)
+		panel.create_tween().tween_property(panel, "scale", Vector2.ONE, 0.1)
 	)
 
 	panel.gui_input.connect(func(ev):
@@ -776,34 +838,13 @@ func _apply_passive(pid: String) -> void:
 
 
 func _check_super_weapon_synthesis() -> void:
-	# 魔法弹MAX(Lv7) + 经验加成MAX(Lv5) → 星爆
-	if GameState.active_weapons.get("magic_bolt", 0) >= 7 and GameState.active_passives.get("exp_bonus", 0) >= 5:
-		if not GameState.super_weapons.has("magic_bolt"):
-			_synthesize_super("magic_bolt", "星爆")
-	# 烈焰环MAX + 铁壁MAX → 炼狱
-	if GameState.active_weapons.get("fire_ring", 0) >= 7 and GameState.active_passives.get("armor", 0) >= 5:
-		if not GameState.super_weapons.has("fire_ring"):
-			_synthesize_super("fire_ring", "炼狱")
-	# 闪电链MAX + 疾步MAX → 雷神之怒
-	if GameState.active_weapons.get("lightning_chain", 0) >= 7 and GameState.active_passives.get("speed", 0) >= 5:
-		if not GameState.super_weapons.has("lightning_chain"):
-			_synthesize_super("lightning_chain", "雷神之怒")
-	# 冰晶风暴MAX + 生命强化MAX → 冰河纪元
-	if GameState.active_weapons.get("ice_storm", 0) >= 7 and GameState.active_passives.get("max_hp", 0) >= 5:
-		if not GameState.super_weapons.has("ice_storm"):
-			_synthesize_super("ice_storm", "冰河纪元")
-	# 圣光之矛MAX + 铁壁MAX → 圣裁
-	if GameState.active_weapons.get("holy_spear", 0) >= 7 and GameState.active_passives.get("armor", 0) >= 5:
-		if not GameState.super_weapons.has("holy_spear"):
-			_synthesize_super("holy_spear", "圣裁")
-	# 毒雾MAX + 幸运MAX → 瘟疫
-	if GameState.active_weapons.get("poison_cloud", 0) >= 7 and GameState.active_passives.get("luck", 0) >= 5:
-		if not GameState.super_weapons.has("poison_cloud"):
-			_synthesize_super("poison_cloud", "瘟疫")
-	# 岩浆MAX + 护盾MAX → 熔岩之心
-	if GameState.active_weapons.get("lava_zone", 0) >= 7 and GameState.active_passives.get("shield_max", 0) >= 5:
-		if not GameState.super_weapons.has("lava_zone"):
-			_synthesize_super("lava_zone", "熔岩之心")
+	# 统一遍历 SUPER_RECIPES（覆盖全部 9 把武器，含环绕剑刃与穿透箭，避免与图鉴脱节）
+	for wid in SUPER_RECIPES:
+		var rec: Dictionary = SUPER_RECIPES[wid]
+		var pid: String = rec["partner"]
+		if GameState.active_weapons.get(wid, 0) >= 7 and GameState.active_passives.get(pid, 0) >= 5:
+			if not GameState.super_weapons.has(wid):
+				_synthesize_super(wid, rec["super"])
 
 	# Mega-Evolution：击杀 BOSS 且可用时检查
 	_check_mega_evolution()
@@ -946,6 +987,8 @@ func _hide_panel() -> void:
 	get_tree().paused = false
 	GameState.is_paused = false
 	GameState.modal_active = false
+	if has_node("/root/AudioManager"):
+		get_node("/root/AudioManager").set_bgm_ducked(false)
 	# 面板淡出后隐藏
 	if _hide_tween:
 		_hide_tween.kill()

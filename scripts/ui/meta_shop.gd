@@ -72,35 +72,55 @@ func _create_ui() -> void:
 	back_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn"))
 
 
+var _upgrade_rows: Array[Dictionary] = []
+
 func _make_upgrade_row(upgrade_id: String, name: String, desc: String) -> Control:
 	var row = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 
 	var lbl = Label.new()
-	var lv = SaveSystem.get_upgrade_level(upgrade_id)
-	var cost = SaveSystem.get_upgrade_cost(upgrade_id)
-	lbl.text = "%s | %s Lv.%d" % [name, desc, lv]
 	lbl.add_theme_font_size_override("font_size", 16)
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(lbl)
 
 	var cost_lbl = Label.new()
-	cost_lbl.text = "%d 💰" % cost
 	cost_lbl.add_theme_font_size_override("font_size", 16)
+	cost_lbl.custom_minimum_size = Vector2(96, 0)
+	cost_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(cost_lbl)
 
 	var buy_btn = Button.new()
-	buy_btn.text = "购买"
-	buy_btn.custom_minimum_size = Vector2(80, 30)
-	buy_btn.pressed.connect(func():
-		if SaveSystem.buy_upgrade(upgrade_id):
-			var new_lv = SaveSystem.get_upgrade_level(upgrade_id)
-			var new_cost = SaveSystem.get_upgrade_cost(upgrade_id)
-			lbl.text = "%s | %s Lv.%d" % [name, desc, new_lv]
-			cost_lbl.text = "%d 💰" % new_cost
-			var gl = get_node_or_null("GoldLabel")
-			if gl: gl.text = "💰 持有金币: %d" % SaveSystem.data["total_gold"]
-	)
+	buy_btn.custom_minimum_size = Vector2(88, 32)
 	row.add_child(buy_btn)
 
+	var item := {"id": upgrade_id, "name": name, "desc": desc, "lbl": lbl, "cost_lbl": cost_lbl, "btn": buy_btn}
+	_upgrade_rows.append(item)
+	_refresh_row(item)
+
+	buy_btn.pressed.connect(func():
+		if SaveSystem.buy_upgrade(upgrade_id):
+			if has_node("/root/AudioManager"):
+				get_node("/root/AudioManager").play_sfx_levelup()
+			var gl = get_node_or_null("GoldLabel")
+			if gl:
+				gl.text = "💰 持有金币: %d" % SaveSystem.data["total_gold"]
+			for it in _upgrade_rows:
+				_refresh_row(it)
+	)
+
 	return row
+
+
+func _refresh_row(it: Dictionary) -> void:
+	var lv: int = SaveSystem.get_upgrade_level(it["id"])
+	var cost: int = SaveSystem.get_upgrade_cost(it["id"])
+	var gold: int = int(SaveSystem.data.get("total_gold", 0))
+	it["lbl"].text = "%s | %s  Lv.%d" % [it["name"], it["desc"], lv]
+	if cost < 0:
+		it["cost_lbl"].text = "MAX"
+		it["btn"].text = "已满级"
+		it["btn"].disabled = true
+	else:
+		it["cost_lbl"].text = "%d 💰" % cost
+		it["btn"].text = "购买"
+		it["btn"].disabled = (gold < cost)
