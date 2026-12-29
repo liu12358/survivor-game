@@ -30,8 +30,8 @@ func _process(delta: float) -> void:
 		queue_free()
 		return
 	if follow_player:
-		var ps := get_tree().get_nodes_in_group("player")
-		if ps.size() > 0:
+		var ps := GameState.get_cached_group("player")
+		if ps.size() > 0 and is_instance_valid(ps[0]):
 			global_position = ps[0].global_position
 	_tick += delta
 	if _tick >= 1.0:
@@ -40,17 +40,22 @@ func _process(delta: float) -> void:
 
 
 func _damage() -> void:
-	var targets := get_tree().get_nodes_in_group(target_group)
+	var targets := GameState.get_cached_group(target_group)
+	var r_sq: float = radius * radius
 	for e in targets:
 		if not is_instance_valid(e):
 			continue
-		if global_position.distance_to(e.global_position) <= radius:
+		if global_position.distance_squared_to(e.global_position) <= r_sq:
 			if e.has_method("take_damage"):
 				e.take_damage(damage_per_sec)
 			EventBus.damage_number_requested.emit(e.global_position + Vector2(0, -12), damage_per_sec, false, 2)
 
 
+static var _cloud_tex: ImageTexture = null
+
 func _make_cloud_tex() -> Texture2D:
+	if _cloud_tex:
+		return _cloud_tex
 	var size := 120
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
@@ -61,4 +66,5 @@ func _make_cloud_tex() -> Texture2D:
 			if d <= c - 1:
 				var a := (1.0 - d / float(c)) * 0.35
 				img.set_pixel(x, y, Color(0.4, 0.8, 0.2, a))
-	return ImageTexture.create_from_image(img)
+	_cloud_tex = ImageTexture.create_from_image(img)
+	return _cloud_tex

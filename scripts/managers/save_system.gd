@@ -183,6 +183,11 @@ func _merge_recursive(target: Dictionary, source: Dictionary) -> void:
 		if typeof(tv) == TYPE_DICTIONARY and typeof(sv) == TYPE_DICTIONARY:
 			# 二级深度合并（如 meta_upgrades, settings）
 			_merge_recursive(tv, sv)
+		elif typeof(tv) == TYPE_INT and typeof(sv) == TYPE_FLOAT:
+			# JSON.parse_string 将所有 JSON 数字解析为 float，需安全还原为 int，避免丢存档
+			target[key] = int(sv)
+		elif typeof(tv) == TYPE_FLOAT and typeof(sv) == TYPE_INT:
+			target[key] = float(sv)
 		elif typeof(tv) == typeof(sv):
 			# 类型匹配则覆盖
 			target[key] = sv

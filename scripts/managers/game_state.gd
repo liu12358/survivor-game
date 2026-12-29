@@ -254,6 +254,7 @@ func reset_game_data() -> void:
 	is_custom_seed = false
 	_reset_player_stats()
 	current_hp = max_hp
+	invalidate_group_cache()
 
 
 func add_kill_streak() -> void:

@@ -186,7 +186,9 @@ func _setup_glow() -> void:
 	env.glow_bloom = 0.15
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.glow_hdr_threshold = 0.8
-	env.glow_layers = 3
+	# 注意：Godot 4 已移除 Environment.glow_layers（原 Godot3 的 bitmask 属性）。
+	# 改为按渲染层级分别控制的 glow_levels/1..7，这里沿用引擎默认值
+	# （layer2=0.8 / layer3=0.4 / layer4=0.1，其余 0），实现"全局辉光"。
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)

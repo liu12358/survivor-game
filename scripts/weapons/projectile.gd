@@ -15,6 +15,7 @@ var crit_chance: float = 0.0
 var crit_mult: float = 1.5
 var lifesteal: float = 0.0
 var _consumed: bool = false
+var _hit_enemies: Dictionary = {}  # {int(instance_id): true} 防止穿透弹重复命中同一敌人
 
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
@@ -29,21 +30,19 @@ func _ready() -> void:
 
 
 func activate() -> void:
+	# 注意：不在此处覆盖 sprite/glow 的 modulate 与 scale，保留发射武器刚设置的颜色和缩放
 	_time_alive = 0.0
-	remaining_pen = penetration
+	remaining_pen = maxi(1, penetration + 1) if penetration >= 0 else 1
 	_consumed = false
+	_hit_enemies.clear()
 	set_process(true)
 	visible = true
 	if sprite:
 		sprite.visible = true
-		sprite.modulate = Color.WHITE
-		sprite.scale = Vector2.ONE
 	if collision_shape:
 		collision_shape.set_deferred("disabled", false)
 	if _glow:
 		_glow.visible = true
-		_glow.modulate = Color.WHITE
-		_glow.scale = Vector2.ONE
 
 
 func _process(delta: float) -> void:
@@ -68,6 +67,10 @@ func _on_body_entered(body: Node2D) -> void:
 		return
 	if not body.is_in_group("enemy"):
 		return
+	var bid := body.get_instance_id()
+	if _hit_enemies.has(bid):
+		return
+	_hit_enemies[bid] = true
 	# 先造成伤害，再检查穿透是否耗尽
 	if body.has_method("take_damage"):
 		var is_crit = randf() < crit_chance
@@ -92,20 +95,35 @@ func _on_body_entered(body: Node2D) -> void:
 
 
 func _get_player() -> Node2D:
-	var players = get_tree().get_nodes_in_group("player")
+	var players = GameState.get_cached_group("player")
 	if players.size() > 0:
 		return players[0]
 	return null
 
 
 func _deactivate() -> void:
+	if _consumed:
+		return
 	_consumed = true
+	_hit_enemies.clear()
+	# 回池前重置外观与词条属性，避免下次复用串台污染其他武器
+	enable_split = false
+	_split_consumed = false
+	crit_chance = 0.0
+	crit_mult = 1.5
+	lifesteal = 0.0
+	penetration = 0
 	set_process(false)
 	visible = false
+	if sprite:
+		sprite.modulate = Color.WHITE
+		sprite.scale = Vector2.ONE
 	if collision_shape:
 		collision_shape.set_deferred("disabled", true)
 	if _glow:
 		_glow.visible = false
+		_glow.modulate = Color(1.0, 1.0, 1.0, 0.5)
+		_glow.scale = Vector2.ONE * (26.0 / 64.0)
 	var pool = get_parent()
 	if pool and pool.has_method("release"):
 		pool.release(self)

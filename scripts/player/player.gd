@@ -167,11 +167,12 @@ func _magnetize_nearby_gems(delta: float) -> void:
 	if _magnet_pulse < MAGNET_PULSE_INTERVAL:
 		return
 	_magnet_pulse = 0.0
-	var gems = get_tree().get_nodes_in_group("gem")
+	var range_sq := GameState.pickup_range * GameState.pickup_range
+	var gems = GameState.get_cached_group("gem")
 	for gem in gems:
-		if not is_instance_valid(gem):
+		if not is_instance_valid(gem) or gem.is_magnetized:
 			continue
-		if global_position.distance_to(gem.global_position) < GameState.pickup_range:
+		if global_position.distance_squared_to(gem.global_position) < range_sq:
 			if gem.has_method("enable_magnet"):
 				gem.enable_magnet(self)
 
@@ -251,13 +252,16 @@ func _flash_red() -> void:
 # ─── Shield Gate: 破盾推开波 ───
 
 func _shield_gate_push() -> void:
-	# 推开周围敌人
-	for enemy in get_tree().get_nodes_in_group("enemy"):
+	# 推开周围敌人（走分组缓存 + 平方距离筛选）
+	const PUSH_RADIUS_SQ := SHIELD_GATE_PUSH_RADIUS * SHIELD_GATE_PUSH_RADIUS
+	for enemy in GameState.get_cached_group("enemy"):
 		if not is_instance_valid(enemy):
 			continue
-		var dist := global_position.distance_to(enemy.global_position)
-		if dist < SHIELD_GATE_PUSH_RADIUS and dist > 0.1:
-			var dir: Vector2 = (enemy.global_position - global_position).normalized()
+		var diff: Vector2 = enemy.global_position - global_position
+		var dist_sq := diff.length_squared()
+		if dist_sq < PUSH_RADIUS_SQ and dist_sq > 0.01:
+			var dist := sqrt(dist_sq)
+			var dir: Vector2 = diff / dist
 			# 力度随距离衰减
 			var force := SHIELD_GATE_PUSH_FORCE * (1.0 - dist / SHIELD_GATE_PUSH_RADIUS)
 			if enemy.has_method("apply_knockback"):
@@ -268,7 +272,7 @@ func _shield_gate_push() -> void:
 	ring.global_position = global_position
 	ring.modulate = Color(1.0, 1.0, 1.0, 0.6)
 	get_tree().current_scene.add_child(ring)
-	var t := create_tween()
+	var t := ring.create_tween()
 	t.tween_property(ring, "scale", Vector2(2.0, 2.0), 0.15)
 	t.parallel().tween_property(ring, "modulate:a", 0.0, 0.15)
 	t.tween_callback(ring.queue_free)
@@ -378,7 +382,7 @@ func _spawn_trail(delta: float) -> void:
 	p.pivot_offset = Vector2(3, 3)
 	get_tree().current_scene.add_child(p)
 	p.global_position = global_position
-	var t = create_tween()
+	var t = p.create_tween()
 	t.tween_property(p, "color:a", 0.0, 0.4)
 	t.parallel().tween_property(p, "size", Vector2(2, 2), 0.4)
 	t.tween_callback(p.queue_free)

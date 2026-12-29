@@ -30,10 +30,17 @@ var _spawn_weights: Dictionary = {
 	"ghost": 0,       # 6分钟后解锁（暂无场景）
 }
 
-# 对象池
+# 对象池（全部常规敌人均纳入池化，避免后期高频 instantiate/queue_free 抖动）
 var _enemy_pools: Dictionary = {}   # {enemy_type: ObjectPool}
+var _enemy_scene_cache: Dictionary = {}  # 非池化敌人 PackedScene 缓存
 var _gem_pool: ObjectPool = null
-const POOLED_ENEMIES := ["slime_small", "bat"]  # 接入池的基础怪物
+const POOLED_ENEMIES := {
+	"slime_small": {"init": 80, "max": 250},
+	"bat":         {"init": 60, "max": 200},
+	"slime_big":   {"init": 30, "max": 100},
+	"skeleton":    {"init": 30, "max": 100},
+	"ghost":       {"init": 20, "max": 80},
+}
 
 
 func _ready() -> void:
@@ -59,15 +66,16 @@ func _setup_pools() -> void:
 	add_child(gem_pool)
 	_gem_pool = gem_pool
 
-	# 基础怪物池（小史莱姆、蝙蝠）
+	# 常规怪物池（全部 5 种常规怪物接入对象池）
 	for etype in POOLED_ENEMIES:
 		var path := "res://scenes/enemies/%s.tscn" % etype
 		if not ResourceLoader.exists(path):
 			continue
+		var cfg: Dictionary = POOLED_ENEMIES[etype]
 		var pool := ObjectPool.new()
 		pool.scene = load(path)
-		pool.initial_size = 100
-		pool.max_size = 300
+		pool.initial_size = int(cfg["init"])
+		pool.max_size = int(cfg["max"])
 		pool.add_to_group("pool_" + etype)
 		add_child(pool)
 		_enemy_pools[etype] = pool
@@ -173,7 +181,7 @@ func _spawn_enemy() -> void:
 		_apply_late_game_affix(enemy)
 
 	# 池化怪物已在池节点下，不需要再 add_child
-	var from_pool := (type in POOLED_ENEMIES and _enemy_pools.has(type))
+	var from_pool := POOLED_ENEMIES.has(type) and _enemy_pools.has(type)
 	if not from_pool:
 		add_child(enemy)
 	# 非池化怪物需要加入 _active_enemies（池化怪物已在 _create_enemy 中加入了）
@@ -204,7 +212,7 @@ func _pick_enemy_type() -> String:
 
 func _create_enemy(type: String) -> Node2D:
 	# 池化怪物：从对象池获取
-	if type in POOLED_ENEMIES and _enemy_pools.has(type):
+	if POOLED_ENEMIES.has(type) and _enemy_pools.has(type):
 		var pool = _enemy_pools[type]
 		if pool and pool.has_method("acquire"):
 			var obj = pool.acquire() as Node2D
@@ -219,10 +227,15 @@ func _create_enemy(type: String) -> Node2D:
 				_active_enemies.append(obj)
 				return obj
 
-	# 非池化怪物：从场景文件加载
-	var scene_path = "res://scenes/enemies/%s.tscn" % type
-	if ResourceLoader.exists(scene_path):
-		return load(scene_path).instantiate()
+	# 非池化怪物：优先走场景缓存，避免重复路径查询
+	var packed: PackedScene = _enemy_scene_cache.get(type, null)
+	if packed == null:
+		var scene_path = "res://scenes/enemies/%s.tscn" % type
+		if ResourceLoader.exists(scene_path):
+			packed = load(scene_path)
+			_enemy_scene_cache[type] = packed
+	if packed:
+		return packed.instantiate()
 	return null
 
 
@@ -261,14 +274,13 @@ func _spawn_elite() -> void:
 	else:
 		affix = ["fast", "tough", "reflect", "explode", "poison"][GameState.rng.randi() % 5]
 
+	# 先确定精英类型再实例化，避免 >600s 时先创建一次 slime_big 造成孤儿节点泄漏
 	var chosen_type: String = "slime_big"
-	var enemy: Node2D = _create_enemy(chosen_type)
 	if _game_time > 600:
-		# 10分钟后精英也可能是幽灵
 		var pool = ["slime_big", "ghost"]
 		chosen_type = pool[GameState.rng.randi() % pool.size()]
-		enemy = _create_enemy(chosen_type)
-	elif not enemy:
+	var enemy: Node2D = _create_enemy(chosen_type)
+	if not enemy and chosen_type != "slime_big":
 		chosen_type = "slime_big"
 		enemy = _create_enemy(chosen_type)
 	if not enemy:
@@ -288,7 +300,7 @@ func _spawn_elite() -> void:
 	enemy.current_health = enemy.max_health
 
 	# 池化怪物已在池节点下，不需要再 add_child（否则会从池重parent到生成器）
-	var from_pool := (chosen_type in POOLED_ENEMIES and _enemy_pools.has(chosen_type))
+	var from_pool := POOLED_ENEMIES.has(chosen_type) and _enemy_pools.has(chosen_type)
 	if not from_pool:
 		add_child(enemy)
 	# 避免双重注册：_create_enemy 已为池化怪物 append 过 _active_enemies
@@ -310,10 +322,11 @@ func _apply_late_game_affix(enemy: Node2D) -> void:
 
 
 func _cleanup_dead_enemies() -> void:
-	# 使用倒序遍历安全删除，避免创建新数组
+	# 使用倒序遍历安全删除；池化敌人回池后仍 valid，需同步检查活跃状态避免计数泄漏导致后期停刷
 	var i := _active_enemies.size() - 1
 	while i >= 0:
-		if not is_instance_valid(_active_enemies[i]):
+		var e: Node2D = _active_enemies[i]
+		if not is_instance_valid(e) or not e.visible or e.process_mode == Node.PROCESS_MODE_DISABLED or not e.is_in_group("enemy"):
 			_active_enemies.remove_at(i)
 		i -= 1
 
@@ -356,18 +369,26 @@ func spawn_exp_gem(position: Vector2, amount: int, gold: int = 0) -> void:
 		_spawn_gem_at(position, buff_types[GameState.rng.randi() % buff_types.size()], 0, 0, Vector2(GameState.rng.randf_range(-15, 15), GameState.rng.randf_range(-15, 15)))
 
 
-func _spawn_gem_at(pos: Vector2, ptype: String, exp: int, gld: int, offset: Vector2) -> void:
+func spawn_pickup(pos: Vector2, ptype: String, exp_val: int = 0, gold_val: int = 0) -> ExpGem:
+	"""公共接口：通过对象池直接生成指定类型的掉落物（如 Boss 复活羽毛）"""
 	var gem: ExpGem = _acquire_gem()
 	if not gem:
-		return
-	gem.exp_amount = exp
-	gem.gold_amount = gld
+		return null
+	gem.exp_amount = exp_val
+	gem.gold_amount = gold_val
 	gem.pickup_type = ptype
-	gem.global_position = pos + offset
-	# 池化宝石已在池节点下，不需要再 add_child；非池化需要
+	gem.apply_type_visuals()
+	gem.global_position = pos
 	if not gem._pool_ref:
 		add_child.call_deferred(gem)
-	gem.add_to_group("gem")
+	if not gem.is_in_group("gem"):
+		gem.add_to_group("gem")
+	GameState.invalidate_group_cache()
+	return gem
+
+
+func _spawn_gem_at(pos: Vector2, ptype: String, exp: int, gld: int, offset: Vector2) -> void:
+	spawn_pickup(pos + offset, ptype, exp, gld)
 
 
 func _acquire_gem() -> ExpGem:

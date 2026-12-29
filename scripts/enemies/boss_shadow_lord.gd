@@ -17,6 +17,7 @@ var _attack_timer: float = 0.0
 var _phase2_angle: float = 0.0
 var _summon_timer: float = 0.0
 var _is_dead: bool = false
+var _phase_color: Color = Color(0.9, 0.5, 1.0)
 
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
@@ -78,7 +79,7 @@ func _chase_player() -> void:
 
 
 func _get_player() -> Node2D:
-	var players = get_tree().get_nodes_in_group("player")
+	var players = GameState.get_cached_group("player")
 	if players.size() > 0:
 		return players[0]
 	return null
@@ -113,18 +114,21 @@ func _flash() -> void:
 
 
 func _on_flash_end() -> void:
-	sprite.modulate = Color.WHITE
+	if not _is_dead:
+		sprite.modulate = _phase_color
 
 
 func _enter_phase1() -> void:
 	phase = BossPhase.PHASE1
-	sprite.modulate = Color(0.9, 0.5, 1.0)
+	_phase_color = Color(0.9, 0.5, 1.0)
+	sprite.modulate = _phase_color
 	EventBus.boss_phase_changed.emit(1)
 
 
 func _enter_phase2() -> void:
 	phase = BossPhase.PHASE2
-	sprite.modulate = Color(1.0, 0.3, 0.8)
+	_phase_color = Color(1.0, 0.3, 0.8)
+	sprite.modulate = _phase_color
 	sprite.scale = Vector2(1.2, 1.2)
 	EventBus.boss_phase_changed.emit(2)
 	EventBus.screen_shake_requested.emit(6.0, 0.3)
@@ -132,7 +136,8 @@ func _enter_phase2() -> void:
 
 func _enter_phase3() -> void:
 	phase = BossPhase.PHASE3
-	sprite.modulate = Color(1.0, 0.15, 0.15)
+	_phase_color = Color(1.0, 0.15, 0.15)
+	sprite.modulate = _phase_color
 	sprite.scale = Vector2(1.4, 1.4)
 	EventBus.boss_phase_changed.emit(3)
 	EventBus.screen_shake_requested.emit(10.0, 0.5)
@@ -141,6 +146,9 @@ func _enter_phase3() -> void:
 func _die() -> void:
 	_is_dead = true
 	phase = BossPhase.DYING
+	remove_from_group("enemy")
+	remove_from_group("boss")
+	GameState.invalidate_group_cache()
 	sprite.modulate = Color(0.3, 0.3, 0.3)
 	EventBus.screen_shake_requested.emit(15.0, 0.8)
 	# BOSS 死亡音效（参考 base_enemy._die 的位置：在 emit 之前播放）
@@ -230,28 +238,17 @@ func _summon_minions() -> void:
 			spawner.register_enemy(slime)
 
 
-# 击杀 BOSS 掉落复活羽毛（D-6）— 复用对象池
+# 击杀 BOSS 掉落复活羽毛（D-6）— 直接通过生成器对象池生成，避免误改其他宝石
 func _drop_feather() -> void:
 	var spawner = get_tree().get_first_node_in_group("spawner")
-	var gem: Node = null
-	if spawner and spawner.has_method("spawn_exp_gem"):
-		spawner.spawn_exp_gem(global_position, 0, 0)
-		# spawn_exp_gem 内部会创建 feather 类型宝石，但默认创建的是 exp 类型
-		# 需手动设置最后创建的宝石为 feather 类型
-		var all_gems = get_tree().get_nodes_in_group("gem")
-		if all_gems.size() > 0:
-			gem = all_gems[-1]
-			if gem is ExpGem:
-				gem.pickup_type = "feather"
-				gem.exp_amount = 0
-				gem.gold_amount = 0
-				gem._set_color_by_type()
-	else:
-		var gem_scene = load("res://scenes/enemies/exp_gem.tscn")
-		if not gem_scene:
-			return
-		gem = gem_scene.instantiate()
-		gem.pickup_type = "feather"
-		gem.exp_amount = 0
-		gem.global_position = global_position
-		get_tree().current_scene.add_child.call_deferred(gem)
+	if spawner and spawner.has_method("spawn_pickup"):
+		spawner.spawn_pickup(global_position, "feather", 0, 0)
+		return
+	var gem_scene = load("res://scenes/enemies/exp_gem.tscn")
+	if not gem_scene:
+		return
+	var gem = gem_scene.instantiate()
+	gem.pickup_type = "feather"
+	gem.exp_amount = 0
+	gem.global_position = global_position
+	get_tree().current_scene.add_child.call_deferred(gem)

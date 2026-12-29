@@ -70,20 +70,23 @@ func _attack() -> void:
 func _find_nearest_enemy(exclude: Array[Node2D], from: Vector2) -> Node2D:
 	var enemies = GameState.get_cached_group("enemy")
 	var best: Node2D = null
-	var best_dist = bounce_range
+	var best_dist_sq := bounce_range * bounce_range
 	for enemy in enemies:
 		if not is_instance_valid(enemy) or enemy in exclude:
 			continue
 		if "state" in enemy and (enemy.state == 4 or enemy.state == 5):
 			continue
-		var dist = from.distance_to(enemy.global_position)
-		if dist < best_dist:
-			best_dist = dist
+		var dist_sq = from.distance_squared_to(enemy.global_position)
+		if dist_sq < best_dist_sq:
+			best_dist_sq = dist_sq
 			best = enemy
 	return best
 
 
 func _draw_chain(hit: Array[Node2D]) -> void:
+	var scene = get_tree().current_scene
+	if not scene:
+		return
 	var source = global_position
 	for i in range(hit.size()):
 		var line = Line2D.new()
@@ -91,9 +94,9 @@ func _draw_chain(hit: Array[Node2D]) -> void:
 		line.default_color = Color(0.5, 0.7, 1.0, 0.9)
 		line.add_point(source)
 		line.add_point(hit[i].global_position)
-		get_tree().current_scene.add_child(line)
+		scene.add_child(line)
 
-		var t = create_tween()
+		var t = line.create_tween()
 		t.tween_property(line, "default_color:a", 0.0, 0.25)
 		t.tween_callback(line.queue_free)
 
@@ -103,11 +106,11 @@ func _draw_chain(hit: Array[Node2D]) -> void:
 func _apply_level_stats() -> void:
 	match level:
 		2: base_damage = 12.0
-		3: chain_count = 3; bounce_range = 120.0
-		4: bounce_range = 170.0
+		3: bounce_range = 190.0
+		4: chain_count = 4
 		5: base_damage = 18.0
-		6: chain_count = 4; bounce_range = 170.0
-		7: bounce_range = 220.0
+		6: chain_count = 5; bounce_range = 210.0
+		7: bounce_range = 240.0
 		8:  # 超武·雷神之怒（需 + 疾步 MAX 合成）
 			is_super_weapon = true
 			super_weapon_name = "雷神之怒"

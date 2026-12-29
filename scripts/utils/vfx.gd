@@ -7,6 +7,12 @@ static var _glow_tex: GradientTexture2D = null
 static var _add_mat: CanvasItemMaterial = null
 static var _ring_tex: ImageTexture = null
 static var _star_tex: ImageTexture = null
+static var _hit_flash_frame: int = -1
+static var _hit_flash_frame_count: int = 0
+static var _kill_burst_frame: int = -1
+static var _kill_burst_frame_count: int = 0
+const MAX_HIT_FLASH_PER_FRAME: int = 6
+const MAX_KILL_BURST_PER_FRAME: int = 4
 
 
 static func _glow_texture() -> GradientTexture2D:
@@ -88,9 +94,18 @@ static func make_star(color: Color, size: float) -> Sprite2D:
 	return s
 
 
-# 击杀爆散效果
+# 击杀爆散效果（每帧限流，防止高峰期同时创建过多节点）
 static func spawn_kill_burst(pos: Vector2, color: Color, count: int = 8) -> void:
+	var frame := Engine.get_process_frames()
+	if frame != _kill_burst_frame:
+		_kill_burst_frame = frame
+		_kill_burst_frame_count = 0
+	if _kill_burst_frame_count >= MAX_KILL_BURST_PER_FRAME:
+		return
+	_kill_burst_frame_count += 1
 	var scene = Engine.get_main_loop().current_scene
+	if not scene:
+		return
 	for i in range(count):
 		var p := make_star(color, randf_range(4, 8))
 		p.global_position = pos + Vector2(randf_range(-10, 10), randf_range(-10, 10))
@@ -106,9 +121,22 @@ static func spawn_kill_burst(pos: Vector2, color: Color, count: int = 8) -> void
 		t.chain().tween_callback(p.queue_free)
 
 
-# 受击闪光效果
+# 受击闪光效果（尊重粒子开关 + 每帧限流，防止割草高峰期掉帧）
 static func spawn_hit_flash(pos: Vector2) -> void:
-	var scene = Engine.get_main_loop().current_scene
+	var tree := Engine.get_main_loop() as SceneTree
+	if not tree or not tree.current_scene:
+		return
+	var save_sys := tree.root.get_node_or_null("SaveSystem")
+	if save_sys and save_sys.has_method("get_setting") and not save_sys.get_setting("particles"):
+		return
+	var frame := Engine.get_process_frames()
+	if frame != _hit_flash_frame:
+		_hit_flash_frame = frame
+		_hit_flash_frame_count = 0
+	if _hit_flash_frame_count >= MAX_HIT_FLASH_PER_FRAME:
+		return
+	_hit_flash_frame_count += 1
+	var scene = tree.current_scene
 	var flash := Sprite2D.new()
 	flash.texture = _glow_texture()
 	flash.material = _additive_mat()

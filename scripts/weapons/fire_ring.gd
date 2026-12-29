@@ -5,16 +5,6 @@ extends "res://scripts/weapons/base_weapon.gd"
 var _visual_ring: Sprite2D
 
 
-func _initialize() -> void:
-	weapon_id = "fire_ring"
-	weapon_name = "烈焰环"
-	base_damage = 8.0
-	attack_speed = 0.5
-	range = 80.0
-	aoe_radius = 80.0
-	target_range = 80.0
-
-
 func _requires_target() -> bool:
 	return false  # AOE 环绕，无需目标
 
@@ -68,11 +58,12 @@ func _attack() -> void:
 	var enemies = GameState.get_cached_group("enemy")
 	var cc := get_total_crit_chance()
 	var cm := get_total_crit_mult()
-	var r := range * GameState.effective_range_mult()
+	var r: float = range * GameState.effective_range_mult()
+	var r_sq: float = r * r
 	for enemy in enemies:
 		if not is_instance_valid(enemy):
 			continue
-		if global_position.distance_to(enemy.global_position) < r:
+		if global_position.distance_squared_to(enemy.global_position) < r_sq:
 			var is_crit := randf() < cc
 			var fdmg := get_damage_with_bonus()  # 已含 ±10% 浮动（D-8：仅此一次）
 			if is_crit:
@@ -105,7 +96,7 @@ func _apply_level_stats() -> void:
 
 
 func _update_ring_size() -> void:
+	# 仅缩放基础 160x160 环纹理，避免同时重建纹理又乘 scale 导致视觉面积平方放大
 	if _visual_ring:
-		_visual_ring.texture = _make_ring_texture(int(aoe_radius * 2))
-		var s = aoe_radius / 80.0
+		var s: float = aoe_radius / 80.0
 		_visual_ring.scale = Vector2(s, s)

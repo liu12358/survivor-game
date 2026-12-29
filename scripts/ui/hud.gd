@@ -291,7 +291,7 @@ func _create_ui() -> void:
 	equip_box = VBoxContainer.new()
 	equip_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	equip_box.offset_left = 12
-	equip_box.offset_top = -78
+	equip_box.offset_top = -104
 	equip_box.offset_bottom = -10
 	equip_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(equip_box)

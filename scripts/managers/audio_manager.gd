@@ -162,7 +162,8 @@ func _play_sfx_stream(stream: AudioStream) -> void:
 	for player in sfx_players:
 		if not player.playing:
 			player.stream = stream
-			player.volume_db = linear_to_db(sfx_volume)
+			# 音量由 SFX 总线统一控制，播放器保持 0dB，避免总线+播放器双重衰减
+			player.volume_db = 0.0
 			# 音调随机微变，增加听感变化
 			player.pitch_scale = GameState.rng.randf_range(0.95, 1.05)
 			player.play()
@@ -177,7 +178,7 @@ func play_ui_sound(stream: AudioStream = null) -> void:
 	if not stream or not ui_player:
 		return
 	ui_player.stream = stream
-	ui_player.volume_db = linear_to_db(ui_volume)
+	ui_player.volume_db = 0.0
 	ui_player.play()
 
 
@@ -189,21 +190,31 @@ func play_bgm(stream: AudioStream) -> void:
 		if _bgm_fade_tween:
 			_bgm_fade_tween.kill()
 		bgm_player.stream = stream
-		bgm_player.volume_db = -40  # 静音起步
+		bgm_player.volume_db = -40.0  # 静音起步
 		bgm_player.play()
-		# 线性淡入到目标音量
+		# 淡入到 0dB（最终音量由 BGM 总线控制，避免 bgm_volume=0 时向 -INF 插值）
 		_bgm_fade_tween = create_tween()
-		_bgm_fade_tween.tween_property(bgm_player, "volume_db", linear_to_db(bgm_volume), 0.5)
+		_bgm_fade_tween.tween_property(bgm_player, "volume_db", 0.0, 0.5)
 
 func stop_bgm() -> void:
 	if _bgm_fade_tween:
 		_bgm_fade_tween.kill()
 	_bgm_fade_tween = create_tween()
-	_bgm_fade_tween.tween_property(bgm_player, "volume_db", -40, 0.5)
+	_bgm_fade_tween.tween_property(bgm_player, "volume_db", -40.0, 0.5)
 	_bgm_fade_tween.tween_callback(bgm_player.stop)
 
 
 # ─── 音量设置 ───
+
+func _apply_bus_volume(bus_name: String, linear_v: float) -> void:
+	var idx: int = AudioServer.get_bus_index(bus_name)
+	if idx == -1:
+		return
+	if linear_v <= 0.001:
+		AudioServer.set_bus_mute(idx, true)
+	else:
+		AudioServer.set_bus_mute(idx, false)
+		AudioServer.set_bus_volume_db(idx, linear_to_db(linear_v))
 
 # 从存档读取音量并应用到对应总线，供启动与设置面板调用
 func apply_saved_volumes() -> void:
@@ -218,24 +229,16 @@ func apply_saved_volumes() -> void:
 
 func set_master_volume(v: float) -> void:
 	master_volume = clampf(v, 0.0, 1.0)
-	var idx: int = AudioServer.get_bus_index("Master")
-	if idx != -1:
-		AudioServer.set_bus_volume_db(idx, linear_to_db(master_volume))
+	_apply_bus_volume("Master", master_volume)
 
 func set_sfx_volume(v: float) -> void:
 	sfx_volume = clampf(v, 0.0, 1.0)
-	var idx: int = AudioServer.get_bus_index("SFX")
-	if idx != -1:
-		AudioServer.set_bus_volume_db(idx, linear_to_db(sfx_volume))
+	_apply_bus_volume("SFX", sfx_volume)
 
 func set_bgm_volume(v: float) -> void:
 	bgm_volume = clampf(v, 0.0, 1.0)
-	var idx: int = AudioServer.get_bus_index("BGM")
-	if idx != -1:
-		AudioServer.set_bus_volume_db(idx, linear_to_db(bgm_volume))
+	_apply_bus_volume("BGM", bgm_volume)
 
 func set_ui_volume(v: float) -> void:
 	ui_volume = clampf(v, 0.0, 1.0)
-	var idx: int = AudioServer.get_bus_index("UI")
-	if idx != -1:
-		AudioServer.set_bus_volume_db(idx, linear_to_db(ui_volume))
+	_apply_bus_volume("UI", ui_volume)

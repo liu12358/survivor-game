@@ -76,7 +76,7 @@ func _damage_tick(delta: float) -> void:
 			var id := enemy.get_instance_id()
 			if _hit_cd.has(id):
 				continue
-			if bpos.distance_to(enemy.global_position) < 26.0:
+			if bpos.distance_squared_to(enemy.global_position) < 676.0:  # 26.0^2
 				var is_crit := randf() < cc
 				var dmg := get_damage_with_bonus()
 				if is_crit:

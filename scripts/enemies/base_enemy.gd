@@ -80,7 +80,9 @@ var _pool_ref: Node = null
 # 对象池：缓存初始数值，避免 reset_for_pool 后叠加倍率
 var _base_max_health: float = 0.0
 var _base_move_speed: float = 0.0
+var _boundary_radius: float = 800.0        # 缓存地图边界半径，避免每帧查字典
 var _death_tween: Tween = null             # 死亡动画引用（reset_for_pool 时 kill，避免残留回调误释放）
+var _elite_star: Label = null              # 精英星标引用（reset_for_pool 时清理，避免复用残留）
 
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var hit_flash_timer: Timer = $HitFlashTimer
@@ -91,6 +93,7 @@ func _ready() -> void:
 		_base_max_health = max_health
 	if _base_move_speed == 0.0:
 		_base_move_speed = move_speed
+	_boundary_radius = float(GameState.get_current_map_config().get("radius", 800.0))
 	current_health = max_health * elite_hp_mult
 	state = EnemyState.CHASING
 	_angle_offset = randf_range(-0.15, 0.15)
@@ -196,20 +199,15 @@ func _chase_charge(delta: float, to_player: Vector2) -> void:
 
 
 func _clamp_to_boundary() -> void:
-	var cfg = GameState.get_current_map_config()
-	var boundary_radius: float = float(cfg.get("radius", 800.0))
-	var dist = global_position.length()
-	if dist > boundary_radius - 20.0:
+	var inner_limit := _boundary_radius - 20.0
+	if global_position.length_squared() > inner_limit * inner_limit:
 		var push_dir = -global_position.normalized()
 		velocity += push_dir * move_speed * 2.0
 
 
 func _clamp_to_boundary_after_slide() -> void:
-	var cfg = GameState.get_current_map_config()
-	var boundary_radius: float = float(cfg.get("radius", 800.0))
-	var dist = global_position.length()
-	if dist > boundary_radius:
-		global_position = global_position.normalized() * boundary_radius
+	if global_position.length_squared() > _boundary_radius * _boundary_radius:
+		global_position = global_position.normalized() * _boundary_radius
 
 
 # ─── 远程攻击（幽灵） ───
@@ -531,6 +529,8 @@ func _process_dot(delta: float) -> void:
 
 
 func _add_elite_star() -> void:
+	if is_instance_valid(_elite_star):
+		return
 	var star = Label.new()
 	star.text = "★"
 	star.add_theme_font_size_override("font_size", 14)
@@ -538,6 +538,7 @@ func _add_elite_star() -> void:
 	star.position = Vector2(-7, -38)
 	star.z_index = 10
 	add_child(star)
+	_elite_star = star
 
 
 func _summon_minion() -> void:
@@ -559,13 +560,16 @@ func _summon_minion() -> void:
 func _domino_push() -> void:
 	"""死亡时推开周围敌人，形成多米诺骨牌效应"""
 	const PUSH_RADIUS := 80.0
+	const PUSH_RADIUS_SQ := PUSH_RADIUS * PUSH_RADIUS
 	const PUSH_FORCE := 150.0
-	for enemy in get_tree().get_nodes_in_group("enemy"):
+	for enemy in GameState.get_cached_group("enemy"):
 		if not is_instance_valid(enemy) or enemy == self:
 			continue
-		var dist := global_position.distance_to(enemy.global_position)
-		if dist < PUSH_RADIUS and dist > 0.1:
-			var dir: Vector2 = (enemy.global_position - global_position).normalized()
+		var diff: Vector2 = enemy.global_position - global_position
+		var dist_sq := diff.length_squared()
+		if dist_sq < PUSH_RADIUS_SQ and dist_sq > 0.01:
+			var dist := sqrt(dist_sq)
+			var dir: Vector2 = diff / dist
 			var force: float = PUSH_FORCE * (1.0 - dist / PUSH_RADIUS)
 			if enemy.has_method("apply_knockback"):
 				enemy.apply_knockback(dir * force)
@@ -576,6 +580,11 @@ func reset_for_pool() -> void:
 	# 恢复初始数值，避免 spawner 每次生成时叠加倍率
 	max_health = _base_max_health
 	move_speed = _base_move_speed
+	_boundary_radius = float(GameState.get_current_map_config().get("radius", 800.0))
+	# 清理可能残留的精英星标
+	if is_instance_valid(_elite_star):
+		_elite_star.queue_free()
+		_elite_star = null
 	# 重置精英属性，避免池化后残留/叠加
 	elite_hp_mult = 1.0
 	elite_damage_mult = 1.0

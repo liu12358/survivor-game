@@ -79,17 +79,18 @@ func _initialize() -> void:
 
 func _find_target() -> void:
 	var enemies = GameState.get_cached_group("enemy")
-	var search_range = maxf(target_range, 200.0) * GameState.effective_range_mult()
+	var search_range: float = maxf(target_range, 200.0) * GameState.effective_range_mult()
+	var nearest_dist_sq: float = search_range * search_range
 	target = null
-	var nearest_dist = search_range
 	# 用父节点位置（玩家位置）而非自身位置，避免子节点坐标延迟
-	var origin = get_parent().global_position if get_parent() else global_position
+	var parent := get_parent()
+	var origin: Vector2 = parent.global_position if parent is Node2D else global_position
 	for enemy in enemies:
 		if not is_instance_valid(enemy):
 			continue
-		var dist = origin.distance_to(enemy.global_position)
-		if dist < nearest_dist:
-			nearest_dist = dist
+		var dist_sq = origin.distance_squared_to(enemy.global_position)
+		if dist_sq < nearest_dist_sq:
+			nearest_dist_sq = dist_sq
 			target = enemy
 
 
@@ -224,6 +225,6 @@ func _apply_lifesteal(damage_dealt: float) -> void:
 	var ls := get_total_lifesteal()
 	if ls <= 0.0:
 		return
-	var ps := get_tree().get_nodes_in_group("player")
-	if ps.size() > 0 and ps[0].has_method("heal"):
+	var ps := GameState.get_cached_group("player")
+	if ps.size() > 0 and is_instance_valid(ps[0]) and ps[0].has_method("heal"):
 		ps[0].heal(damage_dealt * ls)

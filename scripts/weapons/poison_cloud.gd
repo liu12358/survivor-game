@@ -22,8 +22,9 @@ func _requires_target() -> bool:
 
 
 func _attack() -> void:
-	# 使用父节点（玩家）的世界坐标，而非自身局部坐标
-	var pos := get_parent().global_position if get_parent() else global_position
+	# 使用父节点（玩家）的世界坐标，而非自身局部坐标（显式类型避免严格模式推断失败）
+	var parent := get_parent()
+	var pos: Vector2 = parent.global_position if parent is Node2D else global_position
 	if target and is_instance_valid(target):
 		pos = target.global_position
 	_spawn_field(pos)

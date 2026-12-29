@@ -21,6 +21,7 @@ var _mergeable: bool = true              # 可被合并
 var _picked_up: bool = false             # 拾取幂等守卫（磁吸+碰撞/动画+超时同帧触发）
 var _released: bool = false              # 释放幂等守卫（防止 tween 回调与超时双重释放）
 var _fx_tween: Tween = null              # 拾取动画引用（reset_for_pool 时 kill，避免残留回调误释放）
+var _glow_sprite: Sprite2D = null        # 光晕子节点缓存（避免重复创建并支持切换颜色）
 
 @onready var sprite: Sprite2D = $Sprite2D
 
@@ -28,10 +29,7 @@ var _fx_tween: Tween = null              # 拾取动画引用（reset_for_pool �
 func _ready() -> void:
 	area_entered.connect(_on_area_entered)
 	add_to_group("gem")
-	_set_color_by_type()
-	# 发光（用类型对应的颜色）
-	var glow := VFX.make_glow(sprite.modulate, 28.0, 0.55)
-	add_child(glow)
+	apply_type_visuals()
 
 
 func _process(delta: float) -> void:
@@ -124,20 +122,22 @@ func _pickup(player: Node2D) -> void:
 
 
 func _pickup_fx() -> void:
-	# 小粒子爆散
+	# 小粒子爆散（Tween 绑定到粒子自身，避免绑定在即将回收的宝石上）
 	if SaveSystem.get_setting("particles"):
-		for i in range(4):
-			var p = ColorRect.new()
-			p.color = sprite.modulate
-			p.color.a = 0.8
-			p.size = Vector2(3, 3)
-			p.global_position = global_position + Vector2(randf_range(-8, 8), randf_range(-8, 8))
-			get_tree().current_scene.add_child(p)
-			var t = create_tween()
-			t.set_parallel(true)
-			t.tween_property(p, "global_position", global_position + Vector2(randf_range(-15, 15), randf_range(-20, -5)), 0.2)
-			t.tween_property(p, "color:a", 0.0, 0.2)
-			t.tween_callback(p.queue_free)
+		var scene = get_tree().current_scene
+		if scene:
+			for i in range(4):
+				var p = ColorRect.new()
+				p.color = sprite.modulate
+				p.color.a = 0.8
+				p.size = Vector2(3, 3)
+				p.global_position = global_position + Vector2(randf_range(-8, 8), randf_range(-8, 8))
+				scene.add_child(p)
+				var t = p.create_tween()
+				t.set_parallel(true)
+				t.tween_property(p, "global_position", global_position + Vector2(randf_range(-15, 15), randf_range(-20, -5)), 0.2)
+				t.tween_property(p, "color:a", 0.0, 0.2)
+				t.chain().tween_callback(p.queue_free)
 
 	# 缩放消失（释放由 tween 回调触发，避免双重释放）
 	if _fx_tween and _fx_tween.is_valid():
@@ -190,15 +190,25 @@ func reset_for_pool() -> void:
 	_initial_dist = 0.0
 	_arc_offset = 0.0
 	_mergeable = true
-	_set_color_by_type()
+	apply_type_visuals()
 	scale = Vector2.ONE
 	modulate = Color.WHITE
 	visible = true
 	process_mode = Node.PROCESS_MODE_INHERIT
-	if get_child_count() < 2:
-		var glow := VFX.make_glow(sprite.modulate, 28.0, 0.55)
-		add_child(glow)
 	add_to_group("gem")
+
+
+func apply_type_visuals() -> void:
+	"""根据当前 pickup_type 刷新精灵颜色、阶级尺寸与光晕颜色"""
+	if not sprite:
+		return
+	_set_color_by_type()
+	_set_tier_appearance()
+	if not is_instance_valid(_glow_sprite):
+		_glow_sprite = VFX.make_glow(sprite.modulate, 28.0, 0.55)
+		add_child(_glow_sprite)
+	else:
+		_glow_sprite.modulate = Color(sprite.modulate.r, sprite.modulate.g, sprite.modulate.b, 0.55)
 
 
 func enable_magnet(player_ref: Node2D) -> void:

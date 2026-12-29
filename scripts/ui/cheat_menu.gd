@@ -19,6 +19,23 @@ const WEAPON_LIST = [
 	["lava_zone", "🌋 岩浆"],
 ]
 
+# 超武配方：与 level_up_panel 的合成表对齐（武器 MAX Lv7 + 对应被动 MAX Lv5）
+# cheat 直接把武器顶到 Lv8 并补满被动，使其与正常合成的“完整超武”一致
+const SUPER_RECIPES := {
+	"magic_bolt":     {"passive": "exp_bonus", "name": "星爆"},
+	"fire_ring":       {"passive": "armor",     "name": "炼狱"},
+	"lightning_chain": {"passive": "speed",     "name": "雷神之怒"},
+	"ice_storm":       {"passive": "max_hp",    "name": "冰河纪元"},
+	"holy_spear":      {"passive": "armor",     "name": "圣裁"},
+	"poison_cloud":     {"passive": "luck",      "name": "瘟疫"},
+	"lava_zone":       {"passive": "shield_max", "name": "熔岩之心"},
+	"sword_orbit":      {"passive": "",          "name": "剑刃风暴"},
+	"piercing_arrow":   {"passive": "",          "name": "万箭齐发"},
+}
+
+func _super_recipe_for(wid: String) -> Dictionary:
+	return SUPER_RECIPES.get(wid, {})
+
 const BG_COLOR := Color(0.1, 0.12, 0.18, 0.92)
 const ACCENT_COLOR := Color(0.3, 0.6, 1.0)
 const BTN_NORMAL := Color(0.15, 0.18, 0.25)
@@ -341,32 +358,46 @@ func _cheat_super_weapon() -> void:
 	if not player:
 		return
 
-	# 武器未拥有时先创建
+	# 先拿到武器实例：未拥有则创建并直接抓住引用（避免 _ready 时序导致的查找失败）
+	var weapon_instance: Node = null
 	if not GameState.active_weapons.has(wid):
 		var path := "res://scenes/weapons/%s.tscn" % wid
 		if not ResourceLoader.exists(path):
 			return
-		var weapon: Node = load(path).instantiate()
-		player.add_child(weapon)
+		weapon_instance = load(path).instantiate()
+		player.add_child(weapon_instance)
 		GameState.active_weapons[wid] = 1
 		SaveSystem.record_weapon_usage(wid)
+	else:
+		# 用与 level_up_panel 一致的可靠查找方式（child is BaseWeapon + weapon_id）
+		for child in player.get_children():
+			if child is BaseWeapon and child.weapon_id == wid:
+				weapon_instance = child
+				break
 
-	# 找到武器实例
-	var weapon_instance = null
-	for child in player.get_children():
-		var child_id = child.get("weapon_id") if child.has_method("get") else ""
-		if child_id == wid:
-			weapon_instance = child
-			break
 	if not weapon_instance:
 		return
 
-	# 升级到 Lv8（超武等级）
+	# 升级到 Lv8（超武等级），触发各武器 _apply_level_stats 的 Lv8 超武分支
 	while weapon_instance.level < 8:
 		weapon_instance.level_up()
 	GameState.active_weapons[wid] = 8
+
+	# 补满对应被动，使其成为“完整超武”（与正常合成一致）
+	var recipe := _super_recipe_for(wid)
+	var req_passive: String = recipe.get("passive", "")
+	if req_passive != "" and GameState.active_passives.get(req_passive, 0) < 5:
+		GameState.active_passives[req_passive] = 5
+		GameState.recalc_stats()
+
+	# 标记超武 + 发合成信号（史诗镜头 / “超武合成!”公告 / 成就 / 音效），让“生效”看得见
+	var super_name: String = recipe.get("name", "超武")
 	if not GameState.super_weapons.has(wid):
 		GameState.super_weapons.append(wid)
+	EventBus.super_weapon_synthesized.emit(super_name)
+	EventBus.screen_shake_requested.emit(8.0, 0.5)
+	if has_node("/root/AudioManager"):
+		get_node("/root/AudioManager").play_sfx_super_weapon()
 
-	# 刷新 HUD 装备栏
+	# 刷新 HUD 装备栏（显示 ★）
 	EventBus.upgrade_selected.emit(wid)

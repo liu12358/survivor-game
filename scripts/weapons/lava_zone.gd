@@ -80,31 +80,47 @@ func _spawn_lava_zone() -> void:
 	zone.add_child(damage_timer)
 
 	damage_timer.timeout.connect(func():
+		if not is_instance_valid(zone):
+			return
 		var enemies = zone.get_overlapping_bodies()
+		var cc := get_total_crit_chance()
+		var cm := get_total_crit_mult()
+		var burn_mult := GameState.get_burn_duration_mult()
 		for enemy in enemies:
-			if enemy.has_method("take_damage"):
-				var burn_mult = GameState.get_burn_duration_mult()
-				enemy.take_damage(damage)
+			if is_instance_valid(enemy) and enemy.has_method("take_damage"):
+				var is_crit := randf() < cc
+				var fdmg := get_damage_with_bonus() * (cm if is_crit else 1.0)
+				enemy.take_damage(fdmg, is_crit)
+				_apply_lifesteal(fdmg)
+				EventBus.damage_number_requested.emit(enemy.global_position + Vector2(0, -16), fdmg, is_crit, 1)
 				if enemy.has_method("apply_dot"):
 					enemy.apply_dot(damage * 0.5, 2.0 * burn_mult)
 	)
 
 	zone.body_entered.connect(func(body):
-		if body.has_method("take_damage"):
-			body.take_damage(damage * 0.5)
+		if is_instance_valid(body) and body.has_method("take_damage"):
+			var entry_dmg := get_damage_with_bonus() * 0.5
+			body.take_damage(entry_dmg)
+			_apply_lifesteal(entry_dmg)
+			EventBus.damage_number_requested.emit(body.global_position + Vector2(0, -16), entry_dmg, false, 1)
 	)
 
-	get_tree().current_scene.add_child(zone)
+	var scene = get_tree().current_scene
+	if not scene:
+		zone.queue_free()
+		return
+	scene.add_child(zone)
 	_active_zones.append(zone)
 	damage_timer.start()
 
-	var t = create_tween()
+	# Tween 绑定到 zone 自身，避免武器被替换销毁后岩浆区永久滞留
+	var t = zone.create_tween()
 	t.tween_interval(duration)
 	t.tween_callback(func():
+		if is_instance_valid(damage_timer):
+			damage_timer.stop()
 		if is_instance_valid(zone):
 			zone.queue_free()
-		if damage_timer:
-			damage_timer.stop()
 	)
 
 

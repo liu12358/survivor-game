@@ -45,7 +45,9 @@ func _ready() -> void:
 	hide()
 	# 初始化全局 Toast（复用本层，无需额外节点）
 	if not get_tree().get_first_node_in_group("toast_manager"):
-		var tm := Node.new()
+		# toast_manager.gd 继承 CanvasLayer，必须用同原生类型的节点来 set_script，
+		# 不能挂到普通 Node 上（否则报原生类型不匹配）。
+		var tm := CanvasLayer.new()
 		tm.name = "ToastManager"
 		tm.set_script(load("res://scripts/ui/toast_manager.gd"))
 		add_child(tm)

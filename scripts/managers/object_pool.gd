@@ -8,7 +8,7 @@ extends Node
 @export var max_size: int = 500
 
 var _pool: Array[Node] = []
-var _active: Array[Node] = []
+var _active_set: Dictionary = {}  # {Node: true}，O(1) 查重与移除
 
 
 func _ready() -> void:
@@ -49,7 +49,7 @@ func acquire() -> Node:
 	var obj: Node
 	if _pool.is_empty():
 		# 池空时不偷取仍在场景中运行的活跃对象，而是新建实例（可能临时超过 max_size）
-		if _active.size() >= max_size:
+		if _active_set.size() >= max_size:
 			push_warning("ObjectPool: max_size exceeded, creating new instance")
 		obj = _create_instance()
 	else:
@@ -60,17 +60,15 @@ func acquire() -> Node:
 	if obj is Area2D:
 		obj.monitoring = true
 		obj.monitorable = true
-	_active.append(obj)
+	_active_set[obj] = true
 	return obj
 
 
 func release(obj: Node) -> void:
-	# 双重释放守卫：已在池中或不在活跃集合中则直接返回，避免同一对象被多次入池
-	if obj in _pool:
+	# O(1) 双重释放守卫：不在活跃集合中则直接返回，避免同一对象被多次入池
+	if not _active_set.has(obj):
 		return
-	if not _active.has(obj):
-		return  # 已释放或从未 acquire
-	_active.erase(obj)
+	_active_set.erase(obj)
 	obj.process_mode = Node.PROCESS_MODE_DISABLED
 	obj.visible = false
 	_set_collision_disabled(obj, true)
@@ -81,9 +79,9 @@ func release(obj: Node) -> void:
 
 
 func get_active_count() -> int:
-	return _active.size()
+	return _active_set.size()
 
 
 func release_all() -> void:
-	for obj in _active.duplicate():
+	for obj in _active_set.keys():
 		release(obj)
