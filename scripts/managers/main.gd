@@ -157,6 +157,7 @@ func _rebuild_boundary_segments(body: StaticBody2D) -> void:
 func _setup_obstacles_container() -> void:
 	_obstacles_node = Node2D.new()
 	_obstacles_node.name = "Obstacles"
+	_obstacles_node.z_index = 1  # 必须高于 Main 背景 _draw() 的 z_index=0，且低于武器(5)
 	add_child(_obstacles_node)
 
 
@@ -238,10 +239,10 @@ func _generate_obstacles() -> void:
 func _build_dungeon_pillar_visual(body: StaticBody2D, w: float, h: float, base_col: Color) -> void:
 	"""2.5D 立体地牢石柱：右下投影 + 暗色侧壁 + 受光顶面 + 内部石刻线"""
 	var shadow := ColorRect.new()
-	shadow.color = Color(0.0, 0.0, 0.02, 0.42)
+	shadow.color = Color(0.0, 0.0, 0.02, 0.48)
 	shadow.size = Vector2(w + 4.0, h + 4.0)
 	shadow.position = Vector2(-w * 0.5 + 5.0, -h * 0.5 + 7.0)
-	shadow.z_index = -2
+	shadow.z_index = 0
 	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(shadow)
 
@@ -249,34 +250,34 @@ func _build_dungeon_pillar_visual(body: StaticBody2D, w: float, h: float, base_c
 	side.color = base_col.darkened(0.32)
 	side.size = Vector2(w, h)
 	side.position = Vector2(-w * 0.5, -h * 0.5)
-	side.z_index = -1
+	side.z_index = 1
 	side.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(side)
 
 	# 顶面略微上抬营造 2.5D 厚度
 	var top_h := maxf(8.0, h - 7.0)
 	var top := ColorRect.new()
-	top.color = base_col.lightened(0.10)
+	top.color = base_col.lightened(0.14)
 	top.size = Vector2(w - 4.0, top_h)
 	top.position = Vector2(-w * 0.5 + 2.0, -h * 0.5 + 1.0)
-	top.z_index = -1
+	top.z_index = 1
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(top)
 
 	# 顶部与左侧受光高光边
 	var hl_t := ColorRect.new()
-	hl_t.color = base_col.lightened(0.34)
+	hl_t.color = base_col.lightened(0.38)
 	hl_t.size = Vector2(w - 4.0, 3.0)
 	hl_t.position = Vector2(-w * 0.5 + 2.0, -h * 0.5 + 1.0)
-	hl_t.z_index = -1
+	hl_t.z_index = 1
 	hl_t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(hl_t)
 
 	var hl_l := ColorRect.new()
-	hl_l.color = base_col.lightened(0.24)
+	hl_l.color = base_col.lightened(0.28)
 	hl_l.size = Vector2(3.0, top_h)
 	hl_l.position = Vector2(-w * 0.5 + 2.0, -h * 0.5 + 1.0)
-	hl_l.z_index = -1
+	hl_l.z_index = 1
 	hl_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(hl_l)
 
@@ -286,7 +287,7 @@ func _build_dungeon_pillar_visual(body: StaticBody2D, w: float, h: float, base_c
 		inner.color = base_col.darkened(0.14)
 		inner.size = Vector2(w - 18.0, maxf(6.0, top_h - 14.0))
 		inner.position = Vector2(-(w - 18.0) * 0.5, -h * 0.5 + 8.0)
-		inner.z_index = -1
+		inner.z_index = 1
 		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		body.add_child(inner)
 
@@ -296,8 +297,8 @@ func _build_crystal_obstacle_visual(body: StaticBody2D, w: float, h: float, base
 	var hw := w * 0.5
 	var hh := h * 0.5
 
-	var glow := VFX.make_glow(Color(0.32, 0.72, 1.0), maxf(w, h) * 1.65, 0.28)
-	glow.z_index = -2
+	var glow := VFX.make_glow(Color(0.32, 0.72, 1.0), maxf(w, h) * 1.75, 0.34)
+	glow.z_index = 0
 	body.add_child(glow)
 
 	var pts := PackedVector2Array([
@@ -312,14 +313,14 @@ func _build_crystal_obstacle_visual(body: StaticBody2D, w: float, h: float, base
 	var shadow := Polygon2D.new()
 	shadow.polygon = pts
 	shadow.position = Vector2(5.0, 7.0)
-	shadow.color = Color(0.0, 0.02, 0.08, 0.45)
-	shadow.z_index = -2
+	shadow.color = Color(0.0, 0.02, 0.08, 0.50)
+	shadow.z_index = 0
 	body.add_child(shadow)
 
 	var crystal := Polygon2D.new()
 	crystal.polygon = pts
-	crystal.color = Color(0.16, 0.36, 0.68, 0.95)
-	crystal.z_index = -1
+	crystal.color = Color(0.16, 0.38, 0.72, 0.96)
+	crystal.z_index = 1
 	body.add_child(crystal)
 
 	# 亮面切角（左上方受光晶面）
@@ -330,8 +331,8 @@ func _build_crystal_obstacle_visual(body: StaticBody2D, w: float, h: float, base
 		Vector2(0.0, 0.0),
 		Vector2(-hw * 0.92, -hh * 0.35),
 	])
-	facet.color = Color(0.38, 0.78, 1.0, 0.72)
-	facet.z_index = -1
+	facet.color = Color(0.42, 0.82, 1.0, 0.78)
+	facet.z_index = 1
 	body.add_child(facet)
 
 	# 中心亮白晶核高光
@@ -342,8 +343,8 @@ func _build_crystal_obstacle_visual(body: StaticBody2D, w: float, h: float, base
 		Vector2(0.0, hh * 0.42),
 		Vector2(-hw * 0.38, 0.0),
 	])
-	core.color = Color(0.75, 0.95, 1.0, 0.55)
-	core.z_index = -1
+	core.color = Color(0.80, 0.97, 1.0, 0.62)
+	core.z_index = 1
 	body.add_child(core)
 
 	# 晶棱描边
@@ -351,8 +352,8 @@ func _build_crystal_obstacle_visual(body: StaticBody2D, w: float, h: float, base
 	outline.points = pts
 	outline.closed = true
 	outline.width = 2.0
-	outline.default_color = Color(0.62, 0.90, 1.0, 0.85)
-	outline.z_index = -1
+	outline.default_color = Color(0.68, 0.92, 1.0, 0.92)
+	outline.z_index = 1
 	body.add_child(outline)
 
 
@@ -1352,7 +1353,7 @@ func _setup_map_features() -> void:
 	if not is_instance_valid(_map_features_node):
 		_map_features_node = Node2D.new()
 		_map_features_node.name = "MapFeatures"
-		_map_features_node.z_index = -1
+		_map_features_node.z_index = 1  # 高于 Main 背景纹理(0)，低于玩家与武器
 		add_child(_map_features_node)
 	else:
 		for ch in _map_features_node.get_children():
