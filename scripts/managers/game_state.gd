@@ -74,6 +74,8 @@ var shield_passive_lv: int = 0           # 护盾被动等级
 var slow_amount: float = 0.0             # 0~0.6，减速比例
 var speed_buff_mult: float = 1.0         # 限时加速 buff 乘数
 var damage_buff_mult: float = 1.0        # 限时增伤 buff 乘数
+var zone_damage_mult: float = 1.0        # 地图增益光柱临时伤害乘数（水晶洞）
+var zone_slow_amount: float = 0.0        # 地图减速地板临时减速（地牢）
 var exp_buff_mult: float = 1.0           # 限时经验翻倍 buff
 var invincible_buff: bool = false        # 限时无敌 buff
 var cheat_godmode: bool = false          # 金手指无敌（F3 菜单）
@@ -127,6 +129,7 @@ const SKINS := {
 const MAPS := {
 	"grassland": {
 		"name": "🌿 草原",
+		"desc": "🌠 开阔视野 · 每 35 秒降落星屑雨砸伤敌人并爆经验 · 含可破坏补给木箱",
 		"radius": 800.0,
 		"obstacle_count": 0,
 		"obstacle_min_size": 40.0,
@@ -134,9 +137,12 @@ const MAPS := {
 		"bg_color": Color(0.10, 0.13, 0.08),
 		"grid_color": Color(0.18, 0.22, 0.14, 0.5),
 		"obstacle_color": Color(0.20, 0.24, 0.16),
+		"feature": "stardust_rain",
+		"crate_count": 6,
 	},
 	"dungeon": {
 		"name": "🏰 地牢",
+		"desc": "🧊 25 处石柱掩体 · 5 处寒潭减速地板（敌人减速 35%）· 含地牢补给宝箱",
 		"radius": 800.0,
 		"obstacle_count": 25,
 		"obstacle_min_size": 50.0,
@@ -144,9 +150,12 @@ const MAPS := {
 		"bg_color": Color(0.10, 0.09, 0.12),
 		"grid_color": Color(0.20, 0.18, 0.24, 0.5),
 		"obstacle_color": Color(0.22, 0.20, 0.26),
+		"feature": "slow_zones",
+		"crate_count": 6,
 	},
 	"crystal_cave": {
 		"name": "💎 水晶洞",
+		"desc": "⚡ 35 处水晶掩体 · 轮换星能增益光柱（站在圈内全伤害 +30%）· 含水晶宝箱",
 		"radius": 750.0,
 		"obstacle_count": 35,
 		"obstacle_min_size": 30.0,
@@ -154,6 +163,8 @@ const MAPS := {
 		"bg_color": Color(0.06, 0.08, 0.14),
 		"grid_color": Color(0.12, 0.16, 0.28, 0.5),
 		"obstacle_color": Color(0.15, 0.20, 0.35),
+		"feature": "buff_pillars",
+		"crate_count": 6,
 	},
 }
 
@@ -232,6 +243,8 @@ func reset_game_data() -> void:
 	slow_amount = 0.0
 	speed_buff_mult = 1.0
 	damage_buff_mult = 1.0
+	zone_damage_mult = 1.0
+	zone_slow_amount = 0.0
 	exp_buff_mult = 1.0
 	invincible_buff = false
 	affix_move_speed = 0.0
@@ -391,15 +404,16 @@ func get_effective_max_hp() -> float:
 
 
 func get_effective_move_speed() -> float:
-	"""计算玩家最终移速（含减速/加速 buff）"""
+	"""计算玩家最终移速（含减速/地图泥沼/加速 buff）"""
 	var sp_lv := int(active_passives.get("speed", 0))
 	var base := base_move_speed * (1.0 + meta_speed_bonus * 0.02 + sp_lv * 0.15 + affix_move_speed)
-	return base * (1.0 - slow_amount) * speed_buff_mult
+	var total_slow := clampf(maxf(slow_amount, zone_slow_amount), 0.0, 0.6)
+	return base * (1.0 - total_slow) * speed_buff_mult
 
 
 func get_effective_damage_mult() -> float:
-	"""计算最终伤害倍率"""
-	return (1.0 + damage_bonus) * damage_buff_mult
+	"""计算最终伤害倍率（含地图光柱增益）"""
+	return (1.0 + damage_bonus) * damage_buff_mult * zone_damage_mult
 
 
 func get_effective_exp_rate() -> float:

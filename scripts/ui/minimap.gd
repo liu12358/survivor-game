@@ -74,8 +74,22 @@ func _draw() -> void:
 	var boundary_col: Color = MAP_BOUNDARY_WARN_COLOR if dist_to_edge <= EDGE_WARN_DIST else MAP_BOUNDARY_COLOR
 	draw_arc(map_center, map_r_px, 0, TAU, 64, boundary_col, 2.0)
 
-	# 绘制障碍物（按玩家相对坐标定位，裁剪在雷达圆内）
+	# 绘制障碍物与地图特色交互点（减速区 / 星能光柱 / 补给宝箱）
 	var main_node = get_tree().get_first_node_in_group("main")
+	if main_node and main_node.has_method("get_map_feature_markers"):
+		for m in main_node.get_map_feature_markers():
+			var m_pos: Vector2 = center + (m["pos"] - player_pos) * map_scale
+			if m_pos.distance_to(center) > radar_r - 3.0:
+				continue
+			var mtype: String = str(m["type"])
+			if mtype == "slow":
+				draw_circle(m_pos, maxf(4.0, float(m["radius"]) * map_scale), Color(0.22, 0.72, 0.88, 0.28))
+			elif mtype == "buff":
+				draw_circle(m_pos, maxf(4.5, float(m["radius"]) * map_scale), Color(0.85, 0.45, 1.0, 0.35))
+				draw_arc(m_pos, maxf(4.5, float(m["radius"]) * map_scale), 0, TAU, 24, Color(1.0, 0.85, 0.35, 0.8), 1.2)
+			elif mtype == "crate":
+				draw_rect(Rect2(m_pos - Vector2(2.0, 2.0), Vector2(4.0, 4.0)), Color(1.0, 0.86, 0.30, 0.92), true)
+
 	if main_node and main_node.has_method("get_obstacle_data"):
 		var obs_list: Array = main_node.get_obstacle_data()
 		for obs in obs_list:

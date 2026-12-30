@@ -71,6 +71,8 @@ var _slow_tween: Tween = null               # 减速 Tween 引用（reset_for_po
 # 接触伤害计时器
 var _contact_damage_timer: float = 0.0
 var _angle_offset: float = 0.0
+var _steer_timer: float = 0.0              # 撞障绕行计时（防止怪物傻站石头后卡死）
+var _steer_side: float = 1.0               # 固定绕行侧（左/右切线）
 const CONTACT_DAMAGE_INTERVAL: float = 0.5
 const CONTACT_DAMAGE_RANGE: float = 42.0
 
@@ -97,6 +99,7 @@ func _ready() -> void:
 	current_health = max_health * elite_hp_mult
 	state = EnemyState.CHASING
 	_angle_offset = randf_range(-0.15, 0.15)
+	_steer_side = 1.0 if (get_instance_id() & 1) == 0 else -1.0
 	_sine_time = randf() * TAU  # 随机相位
 	_charge_timer = randf_range(0, charge_cooldown)  # 随机初始冷却
 	_ranged_timer = randf_range(0, ranged_cooldown)
@@ -111,6 +114,7 @@ func _physics_process(delta: float) -> void:
 		EnemyState.CHASING:
 			_handle_movement(delta)
 			move_and_slide()
+			_detect_obstacle_steer(delta)
 			_check_contact_damage(delta)
 			_clamp_to_boundary_after_slide()
 			if "summon" in extra_affixes:
@@ -151,8 +155,23 @@ func _handle_movement(delta: float) -> void:
 		MovePattern.CHARGE:
 			_chase_charge(delta, to_player)
 
+	# 撞障绕行：叠加固定切线速度，让怪物绕过石柱包抄玩家
+	if _steer_timer > 0.0:
+		_steer_timer -= delta
+		var tangent: Vector2 = to_player.orthogonal() * _steer_side
+		velocity = (velocity.normalized() * 0.35 + tangent * 0.95).normalized() * move_speed
+
 	# 边界回弹
 	_clamp_to_boundary()
+
+
+func _detect_obstacle_steer(_delta: float) -> void:
+	for i in range(get_slide_collision_count()):
+		var col := get_slide_collision(i)
+		var collider := col.get_collider()
+		if collider is CollisionObject2D and ((collider as CollisionObject2D).collision_layer & 8) != 0:
+			_steer_timer = 0.38
+			return
 
 
 # ─── 移动模式 ───
@@ -605,6 +624,7 @@ func reset_for_pool() -> void:
 	_dot_tick = 0.0
 	extra_affixes.clear()
 	_contact_damage_timer = 0.0
+	_steer_timer = 0.0
 	# 杀死残留死亡 Tween，避免重新激活后回调误触发 release/queue_free
 	if _death_tween and _death_tween.is_valid():
 		_death_tween.kill()

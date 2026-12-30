@@ -92,9 +92,31 @@ const BOUNDARY_WALL_THICKNESS: float = 40.0
 var _obstacle_data: Array[Dictionary] = []  # [{pos: Vector2, size: Vector2, radius: float}]
 static var _bg_tex_cache: Dictionary = {}   # {"map_id_radius": ImageTexture}
 
+# 地图特色机制状态（草原星屑雨 / 地牢减速寒潭 / 水晶洞增益光柱 / 全图补给宝箱）
+var _map_features_node: Node2D = null
+var _slow_zones: Array[Dictionary] = []     # [{pos: Vector2, radius: float, node: Node2D}]
+var _buff_pillars: Array[Dictionary] = []   # [{pos: Vector2, radius: float, node: Node2D}]
+var _feature_tick: float = 0.0
+var _stardust_timer: float = 15.0           # 开局 15 秒迎来首波星屑雨，之后每 35 秒一波
+var _pillar_shift_timer: float = 28.0
+var _crate_respawn_timer: float = 45.0
+
 
 func get_obstacle_data() -> Array[Dictionary]:
 	return _obstacle_data
+
+
+func get_map_feature_markers() -> Array[Dictionary]:
+	"""供小地图渲染地图特色区域（减速区 / 星能光柱 / 补给宝箱）"""
+	var markers: Array[Dictionary] = []
+	for sz in _slow_zones:
+		markers.append({"type": "slow", "pos": sz["pos"], "radius": sz["radius"]})
+	for bp in _buff_pillars:
+		markers.append({"type": "buff", "pos": bp["pos"], "radius": bp["radius"]})
+	for crate in get_tree().get_nodes_in_group("crate"):
+		if is_instance_valid(crate) and crate is Node2D:
+			markers.append({"type": "crate", "pos": crate.global_position, "radius": 18.0})
+	return markers
 
 
 func is_point_blocked(pos: Vector2, margin: float = 24.0) -> bool:
@@ -478,6 +500,9 @@ func _process(delta: float) -> void:
 	# 动态视场呼吸
 	_update_camera_zoom(delta)
 
+	# 地图专属机制（星屑雨 / 减速寒潭 / 增益光柱 / 宝箱定时补充）
+	_update_map_features(delta)
+
 	# BOSS倒计时 & 生成
 	if GameState.current_mode == "infinite":
 		# 无尽模式：每 INFINITE_BOSS_INTERVAL 秒刷BOSS
@@ -513,6 +538,7 @@ func _start_game() -> void:
 	MAP_RADIUS = _map_config.get("radius", 800.0)
 	_generate_bg_texture()
 	_generate_obstacles()
+	_setup_map_features()
 	# 边界形状同步新半径
 	_update_boundary_radius()
 	_boss_spawned = false
@@ -1141,6 +1167,216 @@ func _update_boundary_radius() -> void:
 	var boundary = get_node_or_null("MapBoundary") as StaticBody2D
 	if boundary:
 		_rebuild_boundary_segments(boundary)
+
+
+# ─── 地图专属特色机制（草原星屑雨 / 地牢寒潭减速 / 水晶洞星能光柱 / 可破坏宝箱）───
+
+func _pick_safe_map_point(min_dist: float, margin: float = 40.0) -> Vector2:
+	var rng := GameState.rng
+	var max_r: float = maxf(min_dist + 20.0, MAP_RADIUS - margin - 40.0)
+	for _attempt in range(30):
+		var ang: float = rng.randf() * TAU
+		var d: float = rng.randf_range(min_dist, max_r)
+		var pt := Vector2(cos(ang), sin(ang)) * d
+		if not is_point_blocked(pt, margin):
+			return pt
+	return Vector2(min_dist, 0.0)
+
+
+func _setup_map_features() -> void:
+	if not is_instance_valid(_map_features_node):
+		_map_features_node = Node2D.new()
+		_map_features_node.name = "MapFeatures"
+		_map_features_node.z_index = -1
+		add_child(_map_features_node)
+	else:
+		for ch in _map_features_node.get_children():
+			_map_features_node.remove_child(ch)
+			ch.queue_free()
+
+	_slow_zones.clear()
+	_buff_pillars.clear()
+	_feature_tick = 0.0
+	_stardust_timer = 15.0
+	_pillar_shift_timer = 28.0
+	_crate_respawn_timer = 45.0
+	GameState.zone_damage_mult = 1.0
+	GameState.zone_slow_amount = 0.0
+
+	# 1. 生成地图专属补给宝箱
+	var crate_count: int = int(_map_config.get("crate_count", 6))
+	for _i in range(crate_count):
+		_spawn_map_crate()
+
+	# 2. 按地图特色生成地形交互区
+	var feat: String = str(_map_config.get("feature", ""))
+	if feat == "slow_zones":
+		for _i in range(5):
+			_spawn_slow_zone()
+	elif feat == "buff_pillars":
+		for _i in range(2):
+			_spawn_buff_pillar()
+
+
+func _spawn_map_crate() -> void:
+	if not is_instance_valid(_map_features_node):
+		return
+	var crate := DestructibleCrate.new()
+	crate.map_theme = GameState.current_map
+	crate.global_position = _pick_safe_map_point(160.0, 32.0)
+	_map_features_node.add_child(crate)
+
+
+func _spawn_slow_zone() -> void:
+	var radius: float = 95.0
+	var pos := _pick_safe_map_point(180.0, 50.0)
+	var zone_node := Node2D.new()
+	zone_node.global_position = pos
+	var vis := VFX.make_glow(Color(0.22, 0.72, 0.88), radius * 2.1, 0.34)
+	zone_node.add_child(vis)
+	var ring := VFX.make_shockwave(Color(0.45, 0.88, 1.0, 0.55), radius)
+	zone_node.add_child(ring)
+	_map_features_node.add_child(zone_node)
+	_slow_zones.append({"pos": pos, "radius": radius, "node": zone_node})
+
+
+func _spawn_buff_pillar() -> void:
+	var radius: float = 105.0
+	var pos := _pick_safe_map_point(170.0, 50.0)
+	var pillar := Node2D.new()
+	pillar.global_position = pos
+	var glow := VFX.make_glow(Color(0.85, 0.45, 1.0), radius * 2.2, 0.45)
+	pillar.add_child(glow)
+	var ring := VFX.make_shockwave(Color(1.0, 0.82, 0.35, 0.75), radius)
+	pillar.add_child(ring)
+	var t := pillar.create_tween().set_loops()
+	t.tween_property(glow, "modulate:a", 0.62, 0.9)
+	t.tween_property(glow, "modulate:a", 0.32, 0.9)
+	_map_features_node.add_child(pillar)
+	_buff_pillars.append({"pos": pos, "radius": radius, "node": pillar})
+
+
+func _update_map_features(delta: float) -> void:
+	if GameState.is_paused or GameState.is_game_over:
+		return
+
+	# 宝箱周期补充（场上少于 4 个时补 1 个）
+	_crate_respawn_timer -= delta
+	if _crate_respawn_timer <= 0.0:
+		_crate_respawn_timer = 45.0
+		if get_tree().get_nodes_in_group("crate").size() < 4:
+			_spawn_map_crate()
+
+	var feat: String = str(_map_config.get("feature", ""))
+
+	# 草原：每 35 秒降落星屑雨
+	if feat == "stardust_rain":
+		_stardust_timer -= delta
+		if _stardust_timer <= 0.0:
+			_stardust_timer = 35.0
+			_trigger_stardust_rain()
+
+	# 水晶洞：每 28 秒轮换星能增益光柱位置
+	elif feat == "buff_pillars":
+		_pillar_shift_timer -= delta
+		if _pillar_shift_timer <= 0.0:
+			_pillar_shift_timer = 28.0
+			for bp in _buff_pillars:
+				var new_pos := _pick_safe_map_point(170.0, 50.0)
+				bp["pos"] = new_pos
+				if is_instance_valid(bp["node"]):
+					bp["node"].global_position = new_pos
+
+	# 每 0.2s 检测一次玩家/敌人与地牢寒潭、水晶光柱的交互
+	_feature_tick += delta
+	if _feature_tick < 0.2:
+		return
+	_feature_tick = 0.0
+
+	var p_pos := player.global_position if is_instance_valid(player) else Vector2.ZERO
+
+	# 地牢减速寒潭检测
+	if not _slow_zones.is_empty():
+		var in_slow := false
+		for sz in _slow_zones:
+			var r: float = float(sz["radius"])
+			if p_pos.distance_squared_to(sz["pos"]) <= r * r:
+				in_slow = true
+				break
+		GameState.zone_slow_amount = 0.25 if in_slow else 0.0
+
+		for enemy in GameState.get_cached_group("enemy"):
+			if not is_instance_valid(enemy) or not enemy.has_method("apply_slow"):
+				continue
+			for sz in _slow_zones:
+				var r: float = float(sz["radius"])
+				if enemy.global_position.distance_squared_to(sz["pos"]) <= r * r:
+					enemy.apply_slow(0.35, 0.5)
+					break
+	else:
+		GameState.zone_slow_amount = 0.0
+
+	# 水晶洞星能增益光柱检测
+	if not _buff_pillars.is_empty():
+		var in_pillar := false
+		for bp in _buff_pillars:
+			var r: float = float(bp["radius"])
+			if p_pos.distance_squared_to(bp["pos"]) <= r * r:
+				in_pillar = true
+				break
+		GameState.zone_damage_mult = 1.30 if in_pillar else 1.0
+		if in_pillar and is_instance_valid(player) and not player.is_dead and player.has_method("heal"):
+			if player.current_health < player.max_health:
+				player.heal(0.25)  # 0.2s 一次 => +1.25 HP/s 微回血
+	else:
+		GameState.zone_damage_mult = 1.0
+
+
+func _trigger_stardust_rain() -> void:
+	"""草原专属事件：降落 6 颗星屑陨星（1.1s 预警后落地 AOE 伤害敌人并掉经验）"""
+	if not is_instance_valid(player) or not is_instance_valid(_map_features_node):
+		return
+	var tm = get_tree().get_first_node_in_group("toast_manager")
+	if tm and tm.has_method("show_system"):
+		tm.show_system("🌠 星屑雨降临！引怪进金色光圈可造成陨星伤害！")
+	var base_pos := player.global_position
+	var rng := GameState.rng
+	for _i in range(6):
+		var ang: float = rng.randf() * TAU
+		var d: float = rng.randf_range(90.0, 320.0)
+		var strike_pos := base_pos + Vector2(cos(ang), sin(ang)) * d
+		if strike_pos.length() > MAP_RADIUS - 60.0:
+			strike_pos = strike_pos.normalized() * (MAP_RADIUS - 60.0)
+		var warn := VFX.make_shockwave(Color(1.0, 0.85, 0.30, 0.75), 95.0)
+		warn.global_position = strike_pos
+		warn.scale = Vector2.ONE * 0.2
+		_map_features_node.add_child(warn)
+		var target_scale := Vector2.ONE * (95.0 * 2.0 / 128.0)
+		var tw := warn.create_tween()
+		tw.tween_property(warn, "scale", target_scale, 1.1).set_ease(Tween.EASE_OUT)
+		tw.tween_callback(func():
+			if is_instance_valid(warn):
+				warn.queue_free()
+			_resolve_stardust_impact(strike_pos)
+		)
+
+
+func _resolve_stardust_impact(pos: Vector2) -> void:
+	if _game_ended or GameState.is_game_over:
+		return
+	VFX.spawn_kill_burst(pos, Color(1.0, 0.88, 0.38), 8)
+	var dmg: float = 28.0 + float(GameState.player_level) * 4.0
+	const IMPACT_R_SQ := 95.0 * 95.0
+	for enemy in GameState.get_cached_group("enemy"):
+		if not is_instance_valid(enemy):
+			continue
+		if enemy.global_position.distance_squared_to(pos) <= IMPACT_R_SQ:
+			if enemy.has_method("take_damage"):
+				enemy.take_damage(dmg, true)
+			EventBus.damage_number_requested.emit(enemy.global_position + Vector2(0, -18), dmg, true, 3)
+	var spawner = get_tree().get_first_node_in_group("spawner")
+	if spawner and spawner.has_method("spawn_pickup"):
+		spawner.spawn_pickup(pos, "exp", 12, 0)
 
 
 # ─── 震屏 ───

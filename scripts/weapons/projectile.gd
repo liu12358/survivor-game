@@ -70,7 +70,7 @@ func _on_body_entered(body: Node2D) -> void:
 		VFX.spawn_hit_flash(global_position)
 		_deactivate()
 		return
-	if not body.is_in_group("enemy"):
+	if not body.is_in_group("enemy") and not body.is_in_group("crate"):
 		return
 	var bid := body.get_instance_id()
 	if _hit_enemies.has(bid):

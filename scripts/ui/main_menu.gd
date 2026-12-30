@@ -8,6 +8,7 @@ var _char_btns: Dictionary = {}
 var _skin_btns: Dictionary = {}
 var _diff_label: Label
 var _map_label: Label
+var _map_desc: Label
 var _char_label: Label
 var _passive_desc: Label
 var _skin_label: Label
@@ -230,11 +231,27 @@ func _build_map(box: VBoxContainer) -> void:
 		)
 		row.add_child(btn)
 		_map_btns[mid] = btn
+
+	var map_desc_panel = PanelContainer.new()
+	map_desc_panel.add_theme_stylebox_override("panel", UITheme.make_pill_style(
+		Color(0.06, 0.10, 0.18, 0.72), Color(0.32, 0.56, 0.88, 0.32), 8, 10, 5
+	))
+	box.add_child(map_desc_panel)
+
+	_map_desc = Label.new()
+	_map_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_map_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UITheme.style_label_shadow(_map_desc, 11, Color(0.74, 0.88, 1.0))
+	map_desc_panel.add_child(_map_desc)
+
 	_refresh_map_btns()
 
 
 func _refresh_map_btns() -> void:
 	_map_label.text = "地图：" + _get_map_name()
+	if _map_desc:
+		var cfg = GameState.MAPS.get(GameState.current_map, {})
+		_map_desc.text = str(cfg.get("desc", ""))
 	for mid in _map_btns:
 		UITheme.style_chip(_map_btns[mid], GameState.current_map == mid, UITheme.ACCENT_BLUE)
 
