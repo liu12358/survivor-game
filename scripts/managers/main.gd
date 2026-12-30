@@ -223,37 +223,137 @@ func _generate_obstacles() -> void:
 		shape.shape = rect
 		body.add_child(shape)
 
-		# 可视化：用 ColorRect 表现障碍物
-		var vis = ColorRect.new()
-		vis.color = obs_color
-		vis.size = Vector2(w, h)
-		vis.position = Vector2(-w / 2.0, -h / 2.0)
-		vis.z_index = -1
-		body.add_child(vis)
-
-		# 边框高亮
-		var border = ColorRect.new()
-		border.color = obs_color.lightened(0.22)
-		border.size = Vector2(w, 4)
-		border.position = Vector2(-w / 2.0, -h / 2.0)
-		border.z_index = -1
-		body.add_child(border)
-		var border_b = border.duplicate()
-		border_b.position = Vector2(-w / 2.0, h / 2.0 - 4)
-		body.add_child(border_b)
-		var border_l = ColorRect.new()
-		border_l.color = obs_color.lightened(0.16)
-		border_l.size = Vector2(4, h)
-		border_l.position = Vector2(-w / 2.0, -h / 2.0)
-		border_l.z_index = -1
-		body.add_child(border_l)
-		var border_r = border_l.duplicate()
-		border_r.position = Vector2(w / 2.0 - 4, -h / 2.0)
-		body.add_child(border_r)
+		# 2.5D 俯视角立体障碍物可视化（按地图区分：水晶洞发光晶柱 / 地牢2.5D石柱）
+		var is_crystal := (GameState.current_map == "crystal_cave")
+		if is_crystal:
+			_build_crystal_obstacle_visual(body, w, h, obs_color)
+		else:
+			_build_dungeon_pillar_visual(body, w, h, obs_color)
 
 		body.global_position = chosen_pos
-		body.rotation = rng.randf() * TAU  # 随机旋转
+		body.rotation = rng.randf() * TAU if is_crystal else rng.randf_range(-0.18, 0.18)
 		_obstacles_node.add_child(body)
+
+
+func _build_dungeon_pillar_visual(body: StaticBody2D, w: float, h: float, base_col: Color) -> void:
+	"""2.5D 立体地牢石柱：右下投影 + 暗色侧壁 + 受光顶面 + 内部石刻线"""
+	var shadow := ColorRect.new()
+	shadow.color = Color(0.0, 0.0, 0.02, 0.42)
+	shadow.size = Vector2(w + 4.0, h + 4.0)
+	shadow.position = Vector2(-w * 0.5 + 5.0, -h * 0.5 + 7.0)
+	shadow.z_index = -2
+	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(shadow)
+
+	var side := ColorRect.new()
+	side.color = base_col.darkened(0.32)
+	side.size = Vector2(w, h)
+	side.position = Vector2(-w * 0.5, -h * 0.5)
+	side.z_index = -1
+	side.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(side)
+
+	# 顶面略微上抬营造 2.5D 厚度
+	var top_h := maxf(8.0, h - 7.0)
+	var top := ColorRect.new()
+	top.color = base_col.lightened(0.10)
+	top.size = Vector2(w - 4.0, top_h)
+	top.position = Vector2(-w * 0.5 + 2.0, -h * 0.5 + 1.0)
+	top.z_index = -1
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(top)
+
+	# 顶部与左侧受光高光边
+	var hl_t := ColorRect.new()
+	hl_t.color = base_col.lightened(0.34)
+	hl_t.size = Vector2(w - 4.0, 3.0)
+	hl_t.position = Vector2(-w * 0.5 + 2.0, -h * 0.5 + 1.0)
+	hl_t.z_index = -1
+	hl_t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(hl_t)
+
+	var hl_l := ColorRect.new()
+	hl_l.color = base_col.lightened(0.24)
+	hl_l.size = Vector2(3.0, top_h)
+	hl_l.position = Vector2(-w * 0.5 + 2.0, -h * 0.5 + 1.0)
+	hl_l.z_index = -1
+	hl_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(hl_l)
+
+	# 内部石刻装饰框
+	if w >= 36.0 and h >= 36.0:
+		var inner := ColorRect.new()
+		inner.color = base_col.darkened(0.14)
+		inner.size = Vector2(w - 18.0, maxf(6.0, top_h - 14.0))
+		inner.position = Vector2(-(w - 18.0) * 0.5, -h * 0.5 + 8.0)
+		inner.z_index = -1
+		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		body.add_child(inner)
+
+
+func _build_crystal_obstacle_visual(body: StaticBody2D, w: float, h: float, base_col: Color) -> void:
+	"""水晶洞发光多面晶柱：柔光外晕 + 投影 + 六边形晶柱切面 + 高光晶棱"""
+	var hw := w * 0.5
+	var hh := h * 0.5
+
+	var glow := VFX.make_glow(Color(0.32, 0.72, 1.0), maxf(w, h) * 1.65, 0.28)
+	glow.z_index = -2
+	body.add_child(glow)
+
+	var pts := PackedVector2Array([
+		Vector2(0.0, -hh),
+		Vector2(hw * 0.92, -hh * 0.38),
+		Vector2(hw * 0.85, hh * 0.45),
+		Vector2(0.0, hh),
+		Vector2(-hw * 0.88, hh * 0.42),
+		Vector2(-hw * 0.92, -hh * 0.35),
+	])
+
+	var shadow := Polygon2D.new()
+	shadow.polygon = pts
+	shadow.position = Vector2(5.0, 7.0)
+	shadow.color = Color(0.0, 0.02, 0.08, 0.45)
+	shadow.z_index = -2
+	body.add_child(shadow)
+
+	var crystal := Polygon2D.new()
+	crystal.polygon = pts
+	crystal.color = Color(0.16, 0.36, 0.68, 0.95)
+	crystal.z_index = -1
+	body.add_child(crystal)
+
+	# 亮面切角（左上方受光晶面）
+	var facet := Polygon2D.new()
+	facet.polygon = PackedVector2Array([
+		Vector2(0.0, -hh),
+		Vector2(hw * 0.92, -hh * 0.38),
+		Vector2(0.0, 0.0),
+		Vector2(-hw * 0.92, -hh * 0.35),
+	])
+	facet.color = Color(0.38, 0.78, 1.0, 0.72)
+	facet.z_index = -1
+	body.add_child(facet)
+
+	# 中心亮白晶核高光
+	var core := Polygon2D.new()
+	core.polygon = PackedVector2Array([
+		Vector2(0.0, -hh * 0.52),
+		Vector2(hw * 0.38, 0.0),
+		Vector2(0.0, hh * 0.42),
+		Vector2(-hw * 0.38, 0.0),
+	])
+	core.color = Color(0.75, 0.95, 1.0, 0.55)
+	core.z_index = -1
+	body.add_child(core)
+
+	# 晶棱描边
+	var outline := Line2D.new()
+	outline.points = pts
+	outline.closed = true
+	outline.width = 2.0
+	outline.default_color = Color(0.62, 0.90, 1.0, 0.85)
+	outline.z_index = -1
+	body.add_child(outline)
 
 
 func _setup_glow() -> void:
@@ -321,9 +421,29 @@ func _draw() -> void:
 	else:
 		_draw_dungeon_background()  # 兜底
 
-	# 边界光环（使用当前 MAP_RADIUS）
-	draw_arc(Vector2.ZERO, MAP_RADIUS - 2, 0, TAU, 96, Color(0.6, 0.5, 0.3, 0.9), 4.0)
-	draw_arc(Vector2.ZERO, MAP_RADIUS, 0, TAU, 96, Color(0.5, 0.4, 0.25, 0.7), 3.0)
+	# 主题能量结界外环 + 8 方位罗盘刻度（清晰传达地图边界与方位）
+	var outer_col := Color(0.45, 0.85, 0.55, 0.88)
+	var glow_col := Color(0.30, 0.72, 0.45, 0.28)
+	if GameState.current_map == "dungeon":
+		outer_col = Color(0.92, 0.65, 0.30, 0.90)
+		glow_col = Color(0.80, 0.42, 0.18, 0.28)
+	elif GameState.current_map == "crystal_cave":
+		outer_col = Color(0.45, 0.78, 1.0, 0.92)
+		glow_col = Color(0.55, 0.35, 1.0, 0.30)
+
+	# 外层柔光结界带 + 亮内环 + 内警示虚线环
+	draw_arc(Vector2.ZERO, MAP_RADIUS + 4.0, 0, TAU, 96, glow_col, 14.0)
+	draw_arc(Vector2.ZERO, MAP_RADIUS, 0, TAU, 96, outer_col, 3.5)
+	draw_arc(Vector2.ZERO, MAP_RADIUS - 14.0, 0, TAU, 96, Color(outer_col.r, outer_col.g, outer_col.b, 0.22), 1.5)
+
+	# 中圈 50% 空间导航圆 + 8 方位短刻度
+	var mid_r := MAP_RADIUS * 0.52
+	draw_arc(Vector2.ZERO, mid_r, 0, TAU, 72, Color(outer_col.r, outer_col.g, outer_col.b, 0.14), 1.5)
+	for i in range(8):
+		var ang := float(i) * TAU / 8.0
+		var dir := Vector2(cos(ang), sin(ang))
+		draw_line(dir * (MAP_RADIUS - 26.0), dir * (MAP_RADIUS - 4.0), Color(outer_col.r, outer_col.g, outer_col.b, 0.55), 2.5)
+		draw_line(dir * 66.0, dir * 102.0, Color(outer_col.r, outer_col.g, outer_col.b, 0.28), 2.0)
 
 
 func _draw_dungeon_background() -> void:
@@ -368,9 +488,9 @@ func _draw_dungeon_background() -> void:
 	draw_circle(Vector2.ZERO, 50, Color(0.18, 0.16, 0.22, 0.3))
 
 
-# P-2：按地图缓存背景纹理 + fill_rect 批量填充，切图/重开瞬开零卡顿
+# P-2：按地图缓存高质量地貌背景纹理（去除杂乱黑方块，加入专属地形肌理、晶脉/草斑/石砖与中心星盘）
 func _generate_bg_texture() -> void:
-	var cache_key := "%s_%d" % [GameState.current_map, int(MAP_RADIUS)]
+	var cache_key := "v2_%s_%d" % [GameState.current_map, int(MAP_RADIUS)]
 	if _bg_tex_cache.has(cache_key):
 		_bg_texture = _bg_tex_cache[cache_key]
 		return
@@ -380,54 +500,99 @@ func _generate_bg_texture() -> void:
 	img.fill(Color(0, 0, 0, 0))
 	var center := Vector2(size / 2.0, size / 2.0)
 
-	var bg_color = _map_config.get("bg_color", Color(0.12, 0.10, 0.14))
-	var grid_color = _map_config.get("grid_color", Color(0.18, 0.16, 0.22, 0.5))
-	var tile_size = 48.0
+	var bg_color: Color = _map_config.get("bg_color", Color(0.12, 0.10, 0.14))
+	var grid_color: Color = _map_config.get("grid_color", Color(0.18, 0.16, 0.22, 0.5))
+	var tile_size := 56.0
 
-	# 1. 底色圆形（扫描线 fill_rect 批量填充）
-	_fill_circle_on_img(img, center, MAP_RADIUS, bg_color)
+	# 1. 底色圆形 + 外缘柔和渐暗环（增强中心视觉聚焦）
+	_fill_circle_on_img(img, center, MAP_RADIUS, bg_color.darkened(0.18))
+	_fill_circle_on_img(img, center, MAP_RADIUS * 0.88, bg_color.darkened(0.08))
+	_fill_circle_on_img(img, center, MAP_RADIUS * 0.72, bg_color)
 
-	# 2. 石砖网格线
+	# 2. 按地图绘制专属地貌肌理（替代原先随机黑方块）
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(GameState.current_map) ^ 2026
+	if GameState.current_map == "grassland":
+		# 柔和草丛色块 + 暖阳花点
+		for _i in range(42):
+			var a := rng.randf() * TAU
+			var d := rng.randf_range(70.0, MAP_RADIUS * 0.88)
+			var p := center + Vector2(cos(a), sin(a)) * d
+			var rad := rng.randf_range(26.0, 68.0)
+			var patch_col := bg_color.lightened(0.06) if rng.randf() > 0.45 else bg_color.darkened(0.08)
+			_fill_circle_on_img(img, p, rad, patch_col)
+	elif GameState.current_map == "dungeon":
+		# 错缝古堡石砖（柔和明暗差，不发黑）
+		var bw := 56.0
+		var bh := 36.0
+		var rows := int(MAP_RADIUS * 2.0 / bh)
+		for ry in range(-rows / 2, rows / 2 + 1):
+			var y := center.y + float(ry) * bh
+			var x_off := (bw * 0.5) if (ry & 1) != 0 else 0.0
+			var cols := int(MAP_RADIUS * 2.0 / bw)
+			for rx in range(-cols / 2, cols / 2 + 1):
+				var x := center.x + float(rx) * bw + x_off
+				var brick_c := Vector2(x + bw * 0.5, y + bh * 0.5)
+				if brick_c.distance_to(center) > MAP_RADIUS - 28.0:
+					continue
+				if rng.randf() < 0.28:
+					var tone := bg_color.lightened(0.05) if rng.randf() > 0.5 else bg_color.darkened(0.06)
+					_fill_rect_on_img(img, Rect2(x + 2.0, y + 2.0, bw - 4.0, bh - 4.0), tone)
+	else:
+		# 水晶洞：深邃星夜岩层 + 12 条向外分叉的发光青紫地下晶脉
+		for _i in range(30):
+			var a := rng.randf() * TAU
+			var d := rng.randf_range(80.0, MAP_RADIUS * 0.85)
+			var p := center + Vector2(cos(a), sin(a)) * d
+			_fill_circle_on_img(img, p, rng.randf_range(32.0, 74.0), Color(0.08, 0.11, 0.22, 1.0))
+		var vein_col := Color(0.22, 0.52, 0.85, 0.42)
+		var vein_core := Color(0.45, 0.82, 1.0, 0.55)
+		for v in range(12):
+			var ang := float(v) * TAU / 12.0 + rng.randf_range(-0.14, 0.14)
+			var cur := center + Vector2(cos(ang), sin(ang)) * 72.0
+			for _seg in range(5):
+				ang += rng.randf_range(-0.32, 0.32)
+				var nxt := cur + Vector2(cos(ang), sin(ang)) * rng.randf_range(85.0, 145.0)
+				if nxt.distance_to(center) > MAP_RADIUS - 30.0:
+					break
+				_draw_line_to_img(img, cur, nxt, vein_col)
+				_draw_line_to_img(img, cur + Vector2(1, 0), nxt + Vector2(1, 0), vein_core)
+				cur = nxt
+
+	# 3. 柔和网格线（提升空间速度感，低对比度不抢眼）
+	var soft_grid := Color(grid_color.r, grid_color.g, grid_color.b, minf(grid_color.a, 0.32))
 	var half_tiles := int(MAP_RADIUS / tile_size)
 	for i in range(-half_tiles, half_tiles + 1):
-		var offset = float(i) * tile_size
-		var x = center.x + offset
-		var half_h = sqrt(max(0.0, MAP_RADIUS * MAP_RADIUS - offset * offset))
-		if half_h > 0:
-			_draw_line_to_img(img, Vector2(x, center.y - half_h), Vector2(x, center.y + half_h), grid_color)
-		var y = center.y + offset
-		var half_w = sqrt(max(0.0, MAP_RADIUS * MAP_RADIUS - offset * offset))
-		if half_w > 0:
-			_draw_line_to_img(img, Vector2(center.x - half_w, y), Vector2(center.x + half_w, y), grid_color)
+		var offset := float(i) * tile_size
+		var x := center.x + offset
+		var half_h := sqrt(maxf(0.0, MAP_RADIUS * MAP_RADIUS - offset * offset))
+		if half_h > 0.0:
+			_draw_line_to_img(img, Vector2(x, center.y - half_h), Vector2(x, center.y + half_h), soft_grid)
+		var y := center.y + offset
+		var half_w := sqrt(maxf(0.0, MAP_RADIUS * MAP_RADIUS - offset * offset))
+		if half_w > 0.0:
+			_draw_line_to_img(img, Vector2(center.x - half_w, y), Vector2(center.x + half_w, y), soft_grid)
 
-	# 3. 砖块装饰（固定种子）
-	var rng = RandomNumberGenerator.new()
-	rng.seed = 42
-	var brick_color_base = bg_color.lightened(0.08)
-	for k in range(40):
-		var angle = rng.randf() * TAU
-		var dist = rng.randf_range(50, MAP_RADIUS * 0.8)
-		var pos = center + Vector2(cos(angle), sin(angle)) * dist
-		var brick_size = rng.randf_range(20, 40)
-		var shade = rng.randf_range(0.14, 0.20)
-		_fill_rect_on_img(img, Rect2(pos.x - brick_size / 2, pos.y - brick_size / 2, brick_size, brick_size),
-			brick_color_base * Color(shade * 2, shade * 2, shade * 2))
+	# 4. 氛围光点（草原暖金星花 / 地牢壁炉火把 / 水晶洞冷青结晶）
+	var light_color := Color(0.95, 0.85, 0.38, 0.72)
+	var glow_color := Color(0.65, 0.55, 0.22, 0.16)
+	if GameState.current_map == "dungeon":
+		light_color = Color(1.0, 0.58, 0.22, 0.78)
+		glow_color = Color(0.62, 0.30, 0.10, 0.18)
+	elif GameState.current_map == "crystal_cave":
+		light_color = Color(0.48, 0.88, 1.0, 0.78)
+		glow_color = Color(0.24, 0.45, 0.88, 0.18)
+	for j in range(18):
+		var angle := float(j) * TAU / 18.0 + rng.randf_range(-0.15, 0.15)
+		var dist := rng.randf_range(160.0, MAP_RADIUS * 0.82)
+		var pos := center + Vector2(cos(angle), sin(angle)) * dist
+		_fill_circle_on_img(img, pos, 14.0, glow_color)
+		_fill_circle_on_img(img, pos, 3.5, light_color)
 
-	# 4. 火把光点（仅地牢/草原；水晶洞用冷光）
-	var light_color = Color(0.9, 0.6, 0.2, 0.6)
-	var glow_color = Color(0.5, 0.3, 0.1, 0.15)
-	if GameState.current_map == "crystal_cave":
-		light_color = Color(0.4, 0.6, 1.0, 0.6)
-		glow_color = Color(0.2, 0.3, 0.6, 0.15)
-	for j in range(15):
-		var angle = rng.randf() * TAU
-		var dist = rng.randf_range(100, MAP_RADIUS * 0.7)
-		var pos = center + Vector2(cos(angle), sin(angle)) * dist
-		_fill_circle_on_img(img, pos, 12, glow_color)
-		_fill_circle_on_img(img, pos, 4, light_color)
-
-	# 5. 中心出生点
-	_fill_circle_on_img(img, center, 50, Color(0.18, 0.16, 0.22, 0.3))
+	# 5. 中心星辰出生法阵（清晰空间地标）
+	_fill_circle_on_img(img, center, 62.0, bg_color.lightened(0.08))
+	_fill_circle_on_img(img, center, 44.0, bg_color.lightened(0.14))
+	_fill_circle_on_img(img, center, 16.0, Color(light_color.r, light_color.g, light_color.b, 0.28))
 
 	_bg_texture = ImageTexture.create_from_image(img)
 	_bg_tex_cache[cache_key] = _bg_texture
@@ -1232,10 +1397,23 @@ func _spawn_slow_zone() -> void:
 	var pos := _pick_safe_map_point(180.0, 50.0)
 	var zone_node := Node2D.new()
 	zone_node.global_position = pos
-	var vis := VFX.make_glow(Color(0.22, 0.72, 0.88), radius * 2.1, 0.34)
+	var vis := VFX.make_glow(Color(0.18, 0.74, 0.92), radius * 2.15, 0.38)
 	zone_node.add_child(vis)
-	var ring := VFX.make_shockwave(Color(0.45, 0.88, 1.0, 0.55), radius)
+	var ring := VFX.make_shockwave(Color(0.48, 0.90, 1.0, 0.62), radius)
 	zone_node.add_child(ring)
+	# 内部冰晶六芒星线框（缓慢旋转，一眼识别为寒潭减速区）
+	var hex := Line2D.new()
+	var hpts := PackedVector2Array()
+	for i in range(6):
+		var a := float(i) * TAU / 6.0
+		hpts.append(Vector2(cos(a), sin(a)) * (radius * 0.58))
+	hex.points = hpts
+	hex.closed = true
+	hex.width = 1.8
+	hex.default_color = Color(0.65, 0.95, 1.0, 0.42)
+	zone_node.add_child(hex)
+	var t := zone_node.create_tween().set_loops()
+	t.tween_property(hex, "rotation", TAU, 12.0).from(0.0)
 	_map_features_node.add_child(zone_node)
 	_slow_zones.append({"pos": pos, "radius": radius, "node": zone_node})
 
@@ -1245,13 +1423,28 @@ func _spawn_buff_pillar() -> void:
 	var pos := _pick_safe_map_point(170.0, 50.0)
 	var pillar := Node2D.new()
 	pillar.global_position = pos
-	var glow := VFX.make_glow(Color(0.85, 0.45, 1.0), radius * 2.2, 0.45)
+	var glow := VFX.make_glow(Color(0.78, 0.40, 1.0), radius * 2.25, 0.46)
 	pillar.add_child(glow)
-	var ring := VFX.make_shockwave(Color(1.0, 0.82, 0.35, 0.75), radius)
+	var ring := VFX.make_shockwave(Color(1.0, 0.84, 0.35, 0.82), radius)
 	pillar.add_child(ring)
+	# 双层反向旋转星盘阵法，提示玩家站入吃 +30% 伤害
+	var star1 := Line2D.new()
+	var spts := PackedVector2Array()
+	for i in range(8):
+		var a := float(i) * TAU / 8.0
+		var rr := radius * (0.72 if (i & 1) == 0 else 0.42)
+		spts.append(Vector2(cos(a), sin(a)) * rr)
+	star1.points = spts
+	star1.closed = true
+	star1.width = 2.0
+	star1.default_color = Color(1.0, 0.86, 0.40, 0.55)
+	pillar.add_child(star1)
 	var t := pillar.create_tween().set_loops()
-	t.tween_property(glow, "modulate:a", 0.62, 0.9)
-	t.tween_property(glow, "modulate:a", 0.32, 0.9)
+	t.set_parallel(true)
+	t.tween_property(star1, "rotation", TAU, 8.0).from(0.0)
+	var t2 := pillar.create_tween().set_loops()
+	t2.tween_property(glow, "modulate:a", 0.65, 0.9)
+	t2.tween_property(glow, "modulate:a", 0.32, 0.9)
 	_map_features_node.add_child(pillar)
 	_buff_pillars.append({"pos": pos, "radius": radius, "node": pillar})
 
