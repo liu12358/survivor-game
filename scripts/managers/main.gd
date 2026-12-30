@@ -225,6 +225,9 @@ func _setup_vignette() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		# 刚进局 0.5 秒内忽略失焦（防止手机沉浸模式切换/系统导航栏隐藏误弹暂停）
+		if _total_game_time < 0.5:
+			return
 		# 模态面板（升级/结算）显示中不触发自动暂停，避免叠加卡死
 		if not GameState.is_paused and not _game_ended and not GameState.modal_active:
 			_pause_game()

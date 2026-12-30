@@ -196,7 +196,7 @@ func _update_build_overview() -> void:
 			var weapon_node = _find_weapon_node(wid)
 			if weapon_node and weapon_node.has_method("get_damage_with_bonus"):
 				dps_est += weapon_node.get_damage_with_bonus() * weapon_node.attack_speed
-		_stats_label.text = "HP: %d/%d   armor: %d   speed: %.0f\ncrit: %.0f%%   lifesteal: %.0f%%   DPS: %.0f" % [
+		_stats_label.text = "生命: %d/%d   护甲: %d   移速: %.0f\n暴击: %.0f%%   吸血: %.0f%%   DPS: %.0f" % [
 			int(GameState.current_hp), int(GameState.max_hp),
 			int(GameState.get_effective_armor()),
 			GameState.get_effective_move_speed(),
