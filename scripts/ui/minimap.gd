@@ -58,8 +58,10 @@ func _draw() -> void:
 	var center: Vector2 = MINIMAP_SIZE / 2.0
 	var radar_r: float = MINIMAP_SIZE.x / 2.0
 	var cfg: Dictionary = GameState.get_current_map_config()
-	var map_radius: float = float(cfg.get("radius", 800.0))
-	var map_scale: float = MINIMAP_SIZE.x / (map_radius * 2.0)
+	var map_radius: float = float(cfg.get("radius", 1800.0))
+	# 大地图局部雷达视野：固定显示玩家周围 1100px 半径，细节清晰不缩成蚂蚁点
+	var radar_view_r: float = minf(map_radius, 1100.0)
+	var map_scale: float = radar_r / radar_view_r
 
 	# 雷达底盘与外边框
 	draw_circle(center, radar_r, BG_COLOR)

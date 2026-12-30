@@ -7,8 +7,9 @@ var max_hp: float = 24.0
 var current_hp: float = 24.0
 var map_theme: String = "grassland"
 var _broken: bool = false
-var _body_rect: ColorRect
+var _sprite: Sprite2D
 var _glow: Sprite2D
+static var _tex_crate: Texture2D = null
 
 
 func _ready() -> void:
@@ -22,43 +23,32 @@ func _ready() -> void:
 func _build_visuals() -> void:
 	var shape := CollisionShape2D.new()
 	var rect := RectangleShape2D.new()
-	rect.size = Vector2(26, 26)
+	rect.size = Vector2(32, 32)
 	shape.shape = rect
 	add_child(shape)
 
-	var base_col := Color(0.68, 0.45, 0.22)  # 草原木箱
-	var trim_col := Color(1.0, 0.85, 0.35)
+	var tint := Color(1.0, 1.0, 1.0)
+	var glow_col := Color(1.0, 0.85, 0.35)
 	if map_theme == "dungeon":
-		base_col = Color(0.45, 0.42, 0.56)   # 地牢石瓮
-		trim_col = Color(0.95, 0.65, 0.25)
+		tint = Color(0.92, 0.86, 1.0)
+		glow_col = Color(0.95, 0.65, 0.28)
 	elif map_theme == "crystal_cave":
-		base_col = Color(0.28, 0.66, 0.96)   # 水晶晶簇
-		trim_col = Color(0.80, 0.96, 1.0)
+		tint = Color(0.75, 0.94, 1.0)
+		glow_col = Color(0.45, 0.88, 1.0)
 
-	_glow = VFX.make_glow(trim_col, 44.0, 0.38)
+	_glow = VFX.make_glow(glow_col, 58.0, 0.42)
 	add_child(_glow)
 
-	_body_rect = ColorRect.new()
-	_body_rect.color = base_col
-	_body_rect.size = Vector2(22, 22)
-	_body_rect.position = Vector2(-11, -11)
-	_body_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_body_rect)
+	if not _tex_crate and ResourceLoader.exists("res://assets/sprites/map/crate_chest.png"):
+		_tex_crate = load("res://assets/sprites/map/crate_chest.png")
 
-	# 十字高光条，使其一眼可辨为可破坏补给箱
-	var cross_h := ColorRect.new()
-	cross_h.color = trim_col
-	cross_h.size = Vector2(22, 4)
-	cross_h.position = Vector2(-11, -2)
-	cross_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(cross_h)
-
-	var cross_v := ColorRect.new()
-	cross_v.color = trim_col
-	cross_v.size = Vector2(4, 22)
-	cross_v.position = Vector2(-2, -11)
-	cross_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(cross_v)
+	_sprite = Sprite2D.new()
+	if _tex_crate:
+		_sprite.texture = _tex_crate
+		var scl := 44.0 / maxf(1.0, float(_tex_crate.get_width()))
+		_sprite.scale = Vector2(scl, scl)
+		_sprite.modulate = tint
+	add_child(_sprite)
 
 
 func _process(_delta: float) -> void:
@@ -67,7 +57,7 @@ func _process(_delta: float) -> void:
 	# 玩家贴近直接踢碎（手机端走过顺手吃补给，非常顺手）
 	var players := GameState.get_cached_group("player")
 	if players.size() > 0 and is_instance_valid(players[0]):
-		if global_position.distance_squared_to(players[0].global_position) < 900.0:  # 30px^2
+		if global_position.distance_squared_to(players[0].global_position) < 1024.0:  # 32px^2
 			_break_crate()
 
 
@@ -75,10 +65,11 @@ func take_damage(amount: float, _is_crit: bool = false) -> void:
 	if _broken:
 		return
 	current_hp -= amount
-	if _body_rect:
-		_body_rect.modulate = Color(2.2, 2.2, 2.2)
+	if _sprite:
+		var orig_col := _sprite.modulate
+		_sprite.modulate = Color(2.2, 2.2, 2.2)
 		var t := create_tween()
-		t.tween_property(_body_rect, "modulate", Color.WHITE, 0.08)
+		t.tween_property(_sprite, "modulate", orig_col, 0.08)
 	if current_hp <= 0.0:
 		_break_crate()
 
