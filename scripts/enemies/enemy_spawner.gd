@@ -241,14 +241,24 @@ func _create_enemy(type: String) -> Node2D:
 
 func _get_spawn_position() -> Vector2:
 	var cam_pos = _get_camera_position()
-	var angle = GameState.rng.randf() * TAU
-	var dist = 500 + GameState.rng.randf() * 200  # 缩小生成距离
-	var pos = cam_pos + Vector2(cos(angle), sin(angle)) * dist
-	# 确保生成在地图边界内
-	var boundary = 700.0
-	if pos.length() > boundary:
-		pos = pos.normalized() * boundary
-	return pos
+	var cfg = GameState.get_current_map_config()
+	var map_radius: float = float(cfg.get("radius", 800.0))
+	var max_spawn_r: float = maxf(200.0, map_radius - 30.0)
+	var min_edge_r: float = maxf(180.0, map_radius - 140.0)
+	var main_node = get_tree().get_first_node_in_group("main")
+
+	var best_pos := Vector2.ZERO
+	for _attempt in range(8):
+		var angle = GameState.rng.randf() * TAU
+		var dist = 500.0 + GameState.rng.randf() * 200.0
+		var pos = cam_pos + Vector2(cos(angle), sin(angle)) * dist
+		# 超出地图边界时随机内缩，避免所有刷怪点被压到同一个圆环上扎堆
+		if pos.length() > max_spawn_r:
+			pos = pos.normalized() * GameState.rng.randf_range(min_edge_r, max_spawn_r)
+		best_pos = pos
+		if not main_node or not main_node.has_method("is_point_blocked") or not main_node.is_point_blocked(pos, 26.0):
+			return pos
+	return best_pos
 
 
 func _get_camera_position() -> Vector2:

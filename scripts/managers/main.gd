@@ -87,17 +87,49 @@ func _setup_screenshot_manager() -> void:
 	add_child(sm)
 
 
+const BOUNDARY_SEGMENTS: int = 48
+const BOUNDARY_WALL_THICKNESS: float = 40.0
+var _obstacle_data: Array[Dictionary] = []  # [{pos: Vector2, size: Vector2, radius: float}]
+static var _bg_tex_cache: Dictionary = {}   # {"map_id_radius": ImageTexture}
+
+
+func get_obstacle_data() -> Array[Dictionary]:
+	return _obstacle_data
+
+
+func is_point_blocked(pos: Vector2, margin: float = 24.0) -> bool:
+	for obs in _obstacle_data:
+		var r: float = float(obs["radius"]) + margin
+		if pos.distance_squared_to(obs["pos"]) < r * r:
+			return true
+	return false
+
+
 func _setup_boundary() -> void:
 	var body = StaticBody2D.new()
 	body.name = "MapBoundary"
-	body.collision_layer = 0
-	body.collision_mask = 1 | 2  # 碰撞玩家(1)和敌人(2)
-	var shape = CollisionShape2D.new()
-	var circle = CircleShape2D.new()
-	circle.radius = MAP_RADIUS
-	shape.shape = circle
-	body.add_child(shape)
+	body.collision_layer = 1 << 8  # layer 9 = boundary
+	body.collision_mask = 1 | 2    # 碰撞玩家(1)和敌人(2)
 	add_child(body)
+	_rebuild_boundary_segments(body)
+
+
+func _rebuild_boundary_segments(body: StaticBody2D) -> void:
+	for child in body.get_children():
+		body.remove_child(child)
+		child.queue_free()
+	var seg_arc := TAU / float(BOUNDARY_SEGMENTS)
+	var seg_len := 2.0 * MAP_RADIUS * tan(seg_arc * 0.5) + 8.0
+	var wall_dist := MAP_RADIUS + BOUNDARY_WALL_THICKNESS * 0.5
+	for i in range(BOUNDARY_SEGMENTS):
+		var ang := float(i) * seg_arc
+		var shape := CollisionShape2D.new()
+		var rect := RectangleShape2D.new()
+		rect.size = Vector2(BOUNDARY_WALL_THICKNESS, seg_len)
+		shape.shape = rect
+		shape.position = Vector2(cos(ang), sin(ang)) * wall_dist
+		shape.rotation = ang
+		body.add_child(shape)
 
 
 func _setup_obstacles_container() -> void:
@@ -107,6 +139,7 @@ func _setup_obstacles_container() -> void:
 
 
 func _generate_obstacles() -> void:
+	_obstacle_data.clear()
 	if not _obstacles_node:
 		return
 	# 清除旧障碍物
@@ -118,23 +151,49 @@ func _generate_obstacles() -> void:
 		return
 
 	var rng = GameState.rng
-	var obs_min = _map_config.get("obstacle_min_size", 40.0)
-	var obs_max = _map_config.get("obstacle_max_size", 80.0)
-	var obs_color = _map_config.get("obstacle_color", Color(0.2, 0.2, 0.2))
-	var safe_radius = MAP_RADIUS - obs_max * 1.5  # 障碍物不贴边界
+	var obs_min = float(_map_config.get("obstacle_min_size", 40.0))
+	var obs_max = float(_map_config.get("obstacle_max_size", 80.0))
+	var obs_color: Color = _map_config.get("obstacle_color", Color(0.2, 0.2, 0.2))
+	const SPAWN_SAFE_RADIUS := 140.0
+	const MIN_GAP := 36.0
 
 	for i in range(obs_count):
-		var angle = rng.randf() * TAU
-		var dist = rng.randf_range(100.0, max(100.0, safe_radius))
-		var pos = Vector2(cos(angle), sin(angle)) * dist
+		var w: float = rng.randf_range(obs_min, obs_max)
+		var h: float = rng.randf_range(obs_min, obs_max)
+		var bound_r: float = Vector2(w * 0.5, h * 0.5).length()
+		var max_dist: float = maxf(SPAWN_SAFE_RADIUS + bound_r + 10.0, MAP_RADIUS - bound_r - 30.0)
 
-		var w = rng.randf_range(obs_min, obs_max)
-		var h = rng.randf_range(obs_min, obs_max)
+		var chosen_pos := Vector2.ZERO
+		var placed := false
+		for _attempt in range(40):
+			var angle: float = rng.randf() * TAU
+			var dist: float = rng.randf_range(SPAWN_SAFE_RADIUS + bound_r, max_dist)
+			var candidate := Vector2(cos(angle), sin(angle)) * dist
+			var overlaps := false
+			for existing in _obstacle_data:
+				var min_d: float = bound_r + float(existing["radius"]) + MIN_GAP
+				if candidate.distance_squared_to(existing["pos"]) < min_d * min_d:
+					overlaps = true
+					break
+			if not overlaps:
+				chosen_pos = candidate
+				placed = true
+				break
+
+		if not placed:
+			continue
+
+		_obstacle_data.append({
+			"pos": chosen_pos,
+			"size": Vector2(w, h),
+			"radius": bound_r,
+		})
 
 		var body = StaticBody2D.new()
 		body.name = "Obstacle_%d" % i
+		body.add_to_group("obstacle")
 		body.collision_layer = 1 << 3  # layer 4 = obstacle
-		body.collision_mask = 1 | 2    # 碰撞玩家+敌人
+		body.collision_mask = 1 | 2 | 4  # 碰撞玩家(1)+敌人(2)+投射物(3)
 
 		var shape = CollisionShape2D.new()
 		var rect = RectangleShape2D.new()
@@ -152,7 +211,7 @@ func _generate_obstacles() -> void:
 
 		# 边框高亮
 		var border = ColorRect.new()
-		border.color = obs_color.lightened(0.2)
+		border.color = obs_color.lightened(0.22)
 		border.size = Vector2(w, 4)
 		border.position = Vector2(-w / 2.0, -h / 2.0)
 		border.z_index = -1
@@ -161,7 +220,7 @@ func _generate_obstacles() -> void:
 		border_b.position = Vector2(-w / 2.0, h / 2.0 - 4)
 		body.add_child(border_b)
 		var border_l = ColorRect.new()
-		border_l.color = obs_color.lightened(0.15)
+		border_l.color = obs_color.lightened(0.16)
 		border_l.size = Vector2(4, h)
 		border_l.position = Vector2(-w / 2.0, -h / 2.0)
 		border_l.z_index = -1
@@ -170,7 +229,7 @@ func _generate_obstacles() -> void:
 		border_r.position = Vector2(w / 2.0 - 4, -h / 2.0)
 		body.add_child(border_r)
 
-		body.global_position = pos
+		body.global_position = chosen_pos
 		body.rotation = rng.randf() * TAU  # 随机旋转
 		_obstacles_node.add_child(body)
 
@@ -287,8 +346,13 @@ func _draw_dungeon_background() -> void:
 	draw_circle(Vector2.ZERO, 50, Color(0.18, 0.16, 0.22, 0.3))
 
 
-# P-2：一次性生成背景纹理并缓存，避免每帧 ~106 次 draw_call
+# P-2：按地图缓存背景纹理 + fill_rect 批量填充，切图/重开瞬开零卡顿
 func _generate_bg_texture() -> void:
+	var cache_key := "%s_%d" % [GameState.current_map, int(MAP_RADIUS)]
+	if _bg_tex_cache.has(cache_key):
+		_bg_texture = _bg_tex_cache[cache_key]
+		return
+
 	var size := int(MAP_RADIUS * 2.0 + 4.0)
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
@@ -298,7 +362,7 @@ func _generate_bg_texture() -> void:
 	var grid_color = _map_config.get("grid_color", Color(0.18, 0.16, 0.22, 0.5))
 	var tile_size = 48.0
 
-	# 1. 底色圆形
+	# 1. 底色圆形（扫描线 fill_rect 批量填充）
 	_fill_circle_on_img(img, center, MAP_RADIUS, bg_color)
 
 	# 2. 石砖网格线
@@ -344,38 +408,36 @@ func _generate_bg_texture() -> void:
 	_fill_circle_on_img(img, center, 50, Color(0.18, 0.16, 0.22, 0.3))
 
 	_bg_texture = ImageTexture.create_from_image(img)
+	_bg_tex_cache[cache_key] = _bg_texture
 
 
-# 优化的矩形填充：逐像素（仅用于小矩形，性能可接受）
+# 使用引擎原生 Image.fill_rect 批量填充矩形（替代 GDScript 逐像素循环）
 func _fill_rect_on_img(img: Image, rect: Rect2, color: Color) -> void:
-	var x0 := int(rect.position.x)
-	var y0 := int(rect.position.y)
-	var x1 := int(rect.end.x)
-	var y1 := int(rect.end.y)
-	var w := img.get_width()
-	var h := img.get_height()
-	for y in range(maxi(0, y0), mini(h, y1)):
-		for x in range(maxi(0, x0), mini(w, x1)):
-			img.set_pixel(x, y, color)
+	var x0 := maxi(0, int(rect.position.x))
+	var y0 := maxi(0, int(rect.position.y))
+	var x1 := mini(img.get_width(), int(rect.end.x))
+	var y1 := mini(img.get_height(), int(rect.end.y))
+	if x1 > x0 and y1 > y0:
+		img.fill_rect(Rect2i(x0, y0, x1 - x0, y1 - y0), color)
 
 
-# 优化的圆形填充：用水平扫描线替代全图遍历，复杂度 O(r²) 而非 O(W*H)
+# 优化的圆形填充：每条扫描线直接调用一次原生 fill_rect（比逐像素 set_pixel 快 10x+）
 func _fill_circle_on_img(img: Image, center: Vector2, radius: float, color: Color) -> void:
 	var cx := int(center.x)
 	var cy := int(center.y)
 	var r := int(radius)
+	var r_sq := radius * radius
 	var w := img.get_width()
 	var h := img.get_height()
-	var r2 := r * r
 	for dy in range(-r, r + 1):
-		var py = cy + dy
+		var py := cy + dy
 		if py < 0 or py >= h:
 			continue
-		var half_w := int(sqrt(max(0.0, float(r2 - dy * dy))))
-		var x_start := maxi(0, cx - half_w)
-		var x_end := mini(w, cx + half_w + 1)
-		for x in range(x_start, x_end):
-			img.set_pixel(x, py, color)
+		var dx_max := int(sqrt(maxf(0.0, r_sq - float(dy * dy))))
+		var x0 := maxi(0, cx - dx_max)
+		var x1 := mini(w, cx + dx_max + 1)
+		if x1 > x0:
+			img.fill_rect(Rect2i(x0, py, x1 - x0, 1), color)
 
 
 func _draw_line_to_img(img: Image, from: Vector2, to: Vector2, color: Color) -> void:
@@ -1076,11 +1138,9 @@ func _get_viewport_size() -> Vector2:
 
 
 func _update_boundary_radius() -> void:
-	var boundary = get_node_or_null("MapBoundary")
+	var boundary = get_node_or_null("MapBoundary") as StaticBody2D
 	if boundary:
-		var shape = boundary.get_node_or_null("CollisionShape2D")
-		if shape:
-			shape.shape.radius = MAP_RADIUS
+		_rebuild_boundary_segments(boundary)
 
 
 # ─── 震屏 ───

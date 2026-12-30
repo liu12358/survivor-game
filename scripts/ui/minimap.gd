@@ -7,8 +7,12 @@ const DOT_ENEMY_SIZE := 3.2
 const DOT_COLOR_PLAYER := Color(0.35, 0.88, 1.0)
 const DOT_COLOR_ENEMY := Color(1.0, 0.35, 0.38)
 const DOT_COLOR_BOSS := Color(0.95, 0.30, 1.0)
+const DOT_COLOR_OBSTACLE := Color(0.62, 0.70, 0.82, 0.65)
 const BG_COLOR := Color(0.05, 0.08, 0.15, 0.72)
 const BORDER_COLOR := Color(0.35, 0.58, 0.92, 0.75)
+const MAP_BOUNDARY_COLOR := Color(0.45, 0.78, 1.0, 0.65)
+const MAP_BOUNDARY_WARN_COLOR := Color(1.0, 0.32, 0.35, 0.92)
+const EDGE_WARN_DIST := 120.0
 
 var _player_node: Node2D = null
 var _enemy_nodes: Array[Node2D] = []
@@ -24,6 +28,7 @@ func _ready() -> void:
 	offset_right = -14
 	offset_bottom = MINIMAP_SIZE.y + 76
 	custom_minimum_size = MINIMAP_SIZE
+	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
@@ -47,22 +52,41 @@ func _cache_positions() -> void:
 
 
 func _draw() -> void:
-	var center = MINIMAP_SIZE / 2.0
-	var cfg = GameState.get_current_map_config()
-	var map_radius = float(cfg.get("radius", 800.0))
-	var map_scale = MINIMAP_SIZE.x / (map_radius * 2.0)
+	var center: Vector2 = MINIMAP_SIZE / 2.0
+	var radar_r: float = MINIMAP_SIZE.x / 2.0
+	var cfg: Dictionary = GameState.get_current_map_config()
+	var map_radius: float = float(cfg.get("radius", 800.0))
+	var map_scale: float = MINIMAP_SIZE.x / (map_radius * 2.0)
 
-	draw_circle(center, MINIMAP_SIZE.x / 2.0, BG_COLOR)
-	draw_arc(center, MINIMAP_SIZE.x / 2.0 - 1, 0, TAU, 64, BORDER_COLOR, 2.5)
+	# 雷达底盘与外边框
+	draw_circle(center, radar_r, BG_COLOR)
+	draw_arc(center, radar_r - 1.0, 0, TAU, 64, BORDER_COLOR, 2.0)
 
 	if not _player_node or not is_instance_valid(_player_node):
 		return
 
 	var player_pos: Vector2 = _player_node.global_position
 
+	# 真实地图边界圆（以玩家相对坐标偏移，贴边 <=120px 变红预警）
+	var map_center: Vector2 = center - player_pos * map_scale
+	var map_r_px: float = map_radius * map_scale
+	var dist_to_edge: float = map_radius - player_pos.length()
+	var boundary_col: Color = MAP_BOUNDARY_WARN_COLOR if dist_to_edge <= EDGE_WARN_DIST else MAP_BOUNDARY_COLOR
+	draw_arc(map_center, map_r_px, 0, TAU, 64, boundary_col, 2.0)
+
+	# 绘制障碍物（按玩家相对坐标定位，裁剪在雷达圆内）
+	var main_node = get_tree().get_first_node_in_group("main")
+	if main_node and main_node.has_method("get_obstacle_data"):
+		var obs_list: Array = main_node.get_obstacle_data()
+		for obs in obs_list:
+			var rel_pos: Vector2 = center + (obs["pos"] - player_pos) * map_scale
+			if rel_pos.distance_to(center) > radar_r - 3.0:
+				continue
+			var sz: Vector2 = obs["size"] * map_scale
+			var draw_sz := Vector2(maxf(3.0, sz.x), maxf(3.0, sz.y))
+			draw_rect(Rect2(rel_pos - draw_sz * 0.5, draw_sz), DOT_COLOR_OBSTACLE, true)
+
 	# 限制最多绘制100个敌人点，避免性能问题
-	# 注意：min()/max() 全局函数返回 Variant，strict 模式下不可用；
-	# 改用整数专用 mini()/maxi()，返回明确的 int 类型。
 	var max_draw: int = mini(_enemy_nodes.size(), 100)
 	var step: int = maxi(1, _enemy_nodes.size() / max_draw)
 	var idx := 0
@@ -73,12 +97,10 @@ func _draw() -> void:
 		if not is_instance_valid(enemy):
 			continue
 		var pos: Vector2 = enemy.global_position
-		# 使用玩家相对坐标，玩家始终位于小地图中心
 		var minimap_pos = center + (pos - player_pos) * map_scale
-		if minimap_pos.distance_to(center) > MINIMAP_SIZE.x / 2.0 - 3:
+		if minimap_pos.distance_to(center) > radar_r - 3.0:
 			continue
 		var is_boss = enemy.is_in_group("boss")
-		# BOSS绘制脉冲光环
 		if is_boss:
 			var pulse_radius = DOT_ENEMY_SIZE + 3.0 + sin(Time.get_ticks_msec() / 200.0) * 2.0
 			draw_circle(minimap_pos, pulse_radius, Color(DOT_COLOR_BOSS.r, DOT_COLOR_BOSS.g, DOT_COLOR_BOSS.b, 0.3))
@@ -87,6 +109,5 @@ func _draw() -> void:
 		idx += 1
 
 	# 玩家始终位于小地图中心
-	var player_map_pos = center
-	draw_circle(player_map_pos, DOT_PLAYER_SIZE, DOT_COLOR_PLAYER)
-	draw_circle(player_map_pos, DOT_PLAYER_SIZE + 2, Color(DOT_COLOR_PLAYER.r, DOT_COLOR_PLAYER.g, DOT_COLOR_PLAYER.b, 0.3))
+	draw_circle(center, DOT_PLAYER_SIZE, DOT_COLOR_PLAYER)
+	draw_circle(center, DOT_PLAYER_SIZE + 2.0, Color(DOT_COLOR_PLAYER.r, DOT_COLOR_PLAYER.g, DOT_COLOR_PLAYER.b, 0.3))

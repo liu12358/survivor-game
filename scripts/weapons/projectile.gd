@@ -65,6 +65,11 @@ func _process(delta: float) -> void:
 func _on_body_entered(body: Node2D) -> void:
 	if _consumed:
 		return
+	# 撞击障碍物（layer 4 = obstacle）直接回收，子弹不穿石头
+	if body.is_in_group("obstacle") or (body is CollisionObject2D and (body.collision_layer & 8) != 0):
+		VFX.spawn_hit_flash(global_position)
+		_deactivate()
+		return
 	if not body.is_in_group("enemy"):
 		return
 	var bid := body.get_instance_id()
