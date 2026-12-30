@@ -48,6 +48,17 @@ var _stun_tween: Tween = null
 var _spawn_visual: Tween = null            # 开局保护视觉 Tween
 var _spawn_ring: Sprite2D = null           # 开局保护光环
 
+const HERO_TEXTURES: Dictionary = {
+	"mage": "res://assets/sprites/player/hero_mage.png",
+	"argo": "res://assets/sprites/player/hero_argo.png",
+	"selene": "res://assets/sprites/player/hero_selene.png",
+	"little_fried_egg": "res://assets/sprites/player/hero_egg.png",
+}
+
+var _base_sprite_scale: Vector2 = Vector2(0.28, 0.28)
+var _anim_time: float = 0.0
+var _shadow: Sprite2D = null
+
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var hurt_timer: Timer = $HurtTimer
 @onready var pickup_area: Area2D = $PickupArea
@@ -62,16 +73,30 @@ func _ready() -> void:
 func _init_player() -> void:
 	# HP / 移速由 GameState 提供（单一数据源 D-1），开局值已在 Main._start_game 中重置
 	_update_pickup_range()
+	# 按当前选择角色加载专属 2.5D 高清立绘贴图
+	var tex_path: String = HERO_TEXTURES.get(GameState.current_character, HERO_TEXTURES["mage"])
+	var hero_tex: Texture2D = load(tex_path)
+	if hero_tex:
+		sprite.texture = hero_tex
+	_base_sprite_scale = Vector2(0.28, 0.28)
+	sprite.scale = _base_sprite_scale
+	# 脚底柔和椭圆投影（增强 2.5D 立体落地感）
+	_shadow = Sprite2D.new()
+	_shadow.texture = _make_shadow_tex()
+	_shadow.position = Vector2(0, 26)
+	_shadow.z_index = -1
+	add_child(_shadow)
 	# 应用皮肤（纯换色，不影响数值）
 	var skin = GameState.SKINS.get(GameState.selected_skin, GameState.SKINS["default"])
 	_skin_color = skin["color"]
 	sprite.modulate = _skin_color
 	# 发光光晕（程序化，跟随皮肤色，柔和呼吸）
-	var glow := VFX.make_glow(_skin_color, 74.0, 0.45)
+	var glow := VFX.make_glow(_skin_color, 78.0, 0.38)
+	glow.z_index = -1
 	add_child(glow)
 	var gt := create_tween().set_loops()
-	gt.tween_property(glow, "modulate:a", 0.6, 1.1).set_trans(Tween.TRANS_SINE)
-	gt.tween_property(glow, "modulate:a", 0.28, 1.1).set_trans(Tween.TRANS_SINE)
+	gt.tween_property(glow, "modulate:a", 0.52, 1.1).set_trans(Tween.TRANS_SINE)
+	gt.tween_property(glow, "modulate:a", 0.24, 1.1).set_trans(Tween.TRANS_SINE)
 
 	# 开局保护视觉：脚下脉冲光环
 	var ring := Sprite2D.new()
@@ -126,6 +151,7 @@ func _physics_process(_delta: float) -> void:
 			_spawn_trail(_delta)
 			_update_timers(_delta)
 			_apply_regen(_delta)
+			_update_sprite_anim(_delta)
 			return
 
 	var spd = GameState.get_effective_move_speed()
@@ -150,6 +176,52 @@ func _physics_process(_delta: float) -> void:
 	_spawn_trail(_delta)
 	_update_timers(_delta)
 	_apply_regen(_delta)
+	_update_sprite_anim(_delta)
+
+
+func _update_sprite_anim(delta: float) -> void:
+	_anim_time += delta
+	if not sprite:
+		return
+	var speed_len: float = velocity.length()
+	if velocity.x < -8.0:
+		sprite.flip_h = true
+	elif velocity.x > 8.0:
+		sprite.flip_h = false
+	if speed_len > 15.0:
+		var bob: float = absf(sin(_anim_time * 11.5)) * 4.5
+		sprite.position.y = lerpf(sprite.position.y, -bob, minf(1.0, delta * 18.0))
+		var tilt: float = clampf(velocity.x / 240.0, -1.0, 1.0) * 0.08
+		sprite.rotation = lerpf(sprite.rotation, tilt, minf(1.0, delta * 14.0))
+		var sq: float = sin(_anim_time * 23.0) * 0.04
+		sprite.scale = Vector2(_base_sprite_scale.x * (1.0 - sq), _base_sprite_scale.y * (1.0 + sq))
+		if _shadow:
+			var sh_s: float = 1.0 - bob * 0.03
+			_shadow.scale = Vector2(sh_s, sh_s)
+	else:
+		var breath: float = sin(_anim_time * 3.2) * 0.028
+		sprite.position.y = lerpf(sprite.position.y, 0.0, minf(1.0, delta * 12.0))
+		sprite.rotation = lerpf(sprite.rotation, 0.0, minf(1.0, delta * 12.0))
+		sprite.scale = Vector2(_base_sprite_scale.x * (1.0 - breath * 0.5), _base_sprite_scale.y * (1.0 + breath))
+		if _shadow:
+			_shadow.scale = Vector2.ONE
+
+
+static func _make_shadow_tex() -> ImageTexture:
+	var w: int = 48
+	var h: int = 20
+	var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var cx: float = float(w) * 0.5
+	var cy: float = float(h) * 0.5
+	for y in range(h):
+		for x in range(w):
+			var dx: float = (float(x) - cx) / cx
+			var dy: float = (float(y) - cy) / cy
+			var d: float = sqrt(dx * dx + dy * dy)
+			if d < 1.0:
+				var a: float = pow(1.0 - d, 1.6) * 0.48
+				img.set_pixel(x, y, Color(0.0, 0.0, 0.0, a))
+	return ImageTexture.create_from_image(img)
 
 
 func _update_timers(delta: float) -> void:

@@ -1,7 +1,7 @@
 [gd_scene load_steps=6 format=3 uid="uid://player_scene"]
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1_script"]
-[ext_resource type="Texture2D" path="res://assets/sprites/player/player.svg" id="2_texture"]
+[ext_resource type="Texture2D" path="res://assets/sprites/player/hero_mage.png" id="2_texture"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_body"]
 radius = 16.0
@@ -16,7 +16,7 @@ script = ExtResource("1_script")
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
 texture = ExtResource("2_texture")
-scale = Vector2(2, 2)
+scale = Vector2(0.28, 0.28)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("CircleShape2D_body")

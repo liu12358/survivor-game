@@ -85,6 +85,10 @@ var _base_move_speed: float = 0.0
 var _boundary_radius: float = 800.0        # 缓存地图边界半径，避免每帧查字典
 var _death_tween: Tween = null             # 死亡动画引用（reset_for_pool 时 kill，避免残留回调误释放）
 var _elite_star: Label = null              # 精英星标引用（reset_for_pool 时清理，避免复用残留）
+var _base_sprite_scale: Vector2 = Vector2.ZERO
+var _anim_phase: float = 0.0
+var _shadow: Sprite2D = null
+static var _shared_shadow_tex: ImageTexture = null
 
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var hit_flash_timer: Timer = $HitFlashTimer
@@ -95,6 +99,10 @@ func _ready() -> void:
 		_base_max_health = max_health
 	if _base_move_speed == 0.0:
 		_base_move_speed = move_speed
+	if sprite and _base_sprite_scale == Vector2.ZERO:
+		_base_sprite_scale = sprite.scale
+	_anim_phase = randf() * TAU
+	_setup_shadow()
 	_boundary_radius = float(GameState.get_current_map_config().get("radius", 800.0))
 	current_health = max_health * elite_hp_mult
 	state = EnemyState.CHASING
@@ -114,6 +122,7 @@ func _physics_process(delta: float) -> void:
 		EnemyState.CHASING:
 			_handle_movement(delta)
 			move_and_slide()
+			_update_enemy_anim(delta)
 			_detect_obstacle_steer(delta)
 			_check_contact_damage(delta)
 			_clamp_to_boundary_after_slide()
@@ -635,11 +644,78 @@ func reset_for_pool() -> void:
 		_slow_tween = null
 	if sprite:
 		sprite.modulate = Color.WHITE
-		sprite.scale = Vector2.ONE
+		sprite.scale = _base_sprite_scale if _base_sprite_scale != Vector2.ZERO else Vector2.ONE
+		sprite.position = Vector2.ZERO
+		sprite.rotation = 0.0
+		sprite.flip_h = false
 	scale = Vector2.ONE
 	modulate = Color.WHITE
 	visible = true
 	process_mode = Node.PROCESS_MODE_INHERIT
+
+
+func _setup_shadow() -> void:
+	if _shadow:
+		return
+	if _shared_shadow_tex == null:
+		var w: int = 44
+		var h: int = 18
+		var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
+		var cx: float = float(w) * 0.5
+		var cy: float = float(h) * 0.5
+		for y in range(h):
+			for x in range(w):
+				var dx: float = (float(x) - cx) / cx
+				var dy: float = (float(y) - cy) / cy
+				var d: float = sqrt(dx * dx + dy * dy)
+				if d < 1.0:
+					img.set_pixel(x, y, Color(0.0, 0.0, 0.0, pow(1.0 - d, 1.6) * 0.44))
+		_shared_shadow_tex = ImageTexture.create_from_image(img)
+	_shadow = Sprite2D.new()
+	_shadow.texture = _shared_shadow_tex
+	var sh_y: float = 18.0
+	var sh_sc: float = 0.9
+	match enemy_type:
+		"slime_big":
+			sh_y = 26.0
+			sh_sc = 1.4
+		"skeleton":
+			sh_y = 22.0
+			sh_sc = 0.95
+		"ghost", "bat":
+			sh_y = 26.0
+			sh_sc = 0.75
+	_shadow.position = Vector2(0, sh_y)
+	_shadow.scale = Vector2(sh_sc, sh_sc)
+	_shadow.z_index = -1
+	add_child(_shadow)
+
+
+func _update_enemy_anim(delta: float) -> void:
+	if not sprite or _base_sprite_scale == Vector2.ZERO:
+		return
+	_anim_phase += delta
+	if velocity.x < -5.0:
+		sprite.flip_h = true
+	elif velocity.x > 5.0:
+		sprite.flip_h = false
+	match enemy_type:
+		"slime_small", "slime_big":
+			var hop: float = absf(sin(_anim_phase * 6.5))
+			var sq: float = sin(_anim_phase * 6.5) * 0.08
+			sprite.position.y = -hop * 5.0
+			sprite.scale = Vector2(_base_sprite_scale.x * (1.0 - sq), _base_sprite_scale.y * (1.0 + sq))
+		"bat":
+			var flap: float = sin(_anim_phase * 18.0) * 0.14
+			sprite.position.y = sin(_anim_phase * 6.0) * 5.0 - 4.0
+			sprite.scale = Vector2(_base_sprite_scale.x * (1.0 - flap * 0.35), _base_sprite_scale.y * (1.0 + flap))
+		"ghost":
+			sprite.position.y = sin(_anim_phase * 3.8) * 6.0 - 3.0
+			sprite.rotation = sin(_anim_phase * 2.4) * 0.06
+		_:
+			var step: float = absf(sin(_anim_phase * 8.5))
+			sprite.position.y = -step * 3.5
+			sprite.rotation = sin(_anim_phase * 8.5) * 0.07
 
 
 func set_pool_ref(pool: Node) -> void:

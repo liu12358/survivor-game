@@ -17,7 +17,10 @@ var _attack_timer: float = 0.0
 var _phase2_angle: float = 0.0
 var _summon_timer: float = 0.0
 var _is_dead: bool = false
-var _phase_color: Color = Color(0.9, 0.5, 1.0)
+var _phase_color: Color = Color.WHITE
+var _base_sprite_scale: Vector2 = Vector2(0.42, 0.42)
+var _anim_time: float = 0.0
+var _phase_scale_mult: float = 1.0
 
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
@@ -28,6 +31,18 @@ var _phase_color: Color = Color(0.9, 0.5, 1.0)
 func _ready() -> void:
 	add_to_group("enemy")
 	add_to_group("boss")
+	if sprite:
+		_base_sprite_scale = sprite.scale
+	# Boss 暗紫光环 + 脚底投影
+	var aura := VFX.make_glow(Color(0.65, 0.25, 1.0), 150.0, 0.42)
+	aura.z_index = -1
+	add_child(aura)
+	var sh := Sprite2D.new()
+	sh.texture = Player._make_shadow_tex()
+	sh.position = Vector2(0, 62)
+	sh.scale = Vector2(2.4, 2.0)
+	sh.z_index = -1
+	add_child(sh)
 	current_hp = TOTAL_HP
 	phase = BossPhase.PHASE1
 	_enter_phase1()
@@ -43,6 +58,15 @@ func _physics_process(delta: float) -> void:
 
 	_chase_player()
 	move_and_slide()
+	_anim_time += delta
+	if sprite:
+		if velocity.x < -3.0:
+			sprite.flip_h = true
+		elif velocity.x > 3.0:
+			sprite.flip_h = false
+		var pulse: float = 1.0 + sin(_anim_time * 3.5) * 0.035
+		sprite.position.y = sin(_anim_time * 2.6) * 5.0
+		sprite.scale = _base_sprite_scale * _phase_scale_mult * Vector2(1.0 / pulse, pulse)
 
 	_attack_timer += delta
 	match phase:
@@ -120,25 +144,28 @@ func _on_flash_end() -> void:
 
 func _enter_phase1() -> void:
 	phase = BossPhase.PHASE1
-	_phase_color = Color(0.9, 0.5, 1.0)
+	_phase_color = Color.WHITE
+	_phase_scale_mult = 1.0
 	sprite.modulate = _phase_color
 	EventBus.boss_phase_changed.emit(1)
 
 
 func _enter_phase2() -> void:
 	phase = BossPhase.PHASE2
-	_phase_color = Color(1.0, 0.3, 0.8)
+	_phase_color = Color(1.15, 0.82, 1.25)
+	_phase_scale_mult = 1.10
 	sprite.modulate = _phase_color
-	sprite.scale = Vector2(1.2, 1.2)
+	sprite.scale = _base_sprite_scale * _phase_scale_mult
 	EventBus.boss_phase_changed.emit(2)
 	EventBus.screen_shake_requested.emit(6.0, 0.3)
 
 
 func _enter_phase3() -> void:
 	phase = BossPhase.PHASE3
-	_phase_color = Color(1.0, 0.15, 0.15)
+	_phase_color = Color(1.3, 0.55, 0.55)
+	_phase_scale_mult = 1.20
 	sprite.modulate = _phase_color
-	sprite.scale = Vector2(1.4, 1.4)
+	sprite.scale = _base_sprite_scale * _phase_scale_mult
 	EventBus.boss_phase_changed.emit(3)
 	EventBus.screen_shake_requested.emit(10.0, 0.5)
 

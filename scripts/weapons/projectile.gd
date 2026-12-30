@@ -39,6 +39,7 @@ func activate() -> void:
 	visible = true
 	if sprite:
 		sprite.visible = true
+		sprite.rotation = direction.angle()
 	if collision_shape:
 		collision_shape.set_deferred("disabled", false)
 	if _glow:
@@ -52,6 +53,8 @@ func _process(delta: float) -> void:
 		return
 
 	global_position += direction * speed * delta
+	if sprite:
+		sprite.rotation = direction.angle()
 
 	var cam = get_viewport().get_camera_2d()
 	if cam:

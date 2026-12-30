@@ -292,17 +292,32 @@ func _build_character(box: VBoxContainer) -> void:
 		row.add_child(cbtn)
 		_char_btns[cid] = cbtn
 
-	# 被动描述胶囊
+	# 被动描述胶囊（左侧 2.5D 角色立绘预览 + 右侧专属被动）
 	var passive_panel = PanelContainer.new()
 	passive_panel.add_theme_stylebox_override("panel", UITheme.make_pill_style(
 		Color(0.06, 0.11, 0.22, 0.75), Color(0.32, 0.62, 0.96, 0.35), 8, 10, 6
 	))
 	box.add_child(passive_panel)
 
+	var preview_row := HBoxContainer.new()
+	preview_row.add_theme_constant_override("separation", 10)
+	preview_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	passive_panel.add_child(preview_row)
+
+	var preview_tex := TextureRect.new()
+	preview_tex.name = "HeroPreview"
+	preview_tex.custom_minimum_size = Vector2(54, 54)
+	preview_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	preview_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	preview_row.add_child(preview_tex)
+	set_meta("char_preview", preview_tex)
+
 	_passive_desc = Label.new()
-	_passive_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_passive_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_passive_desc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_passive_desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UITheme.style_label_shadow(_passive_desc, 12, Color(0.55, 0.84, 1.0))
-	passive_panel.add_child(_passive_desc)
+	preview_row.add_child(_passive_desc)
 
 	_refresh_char_btns()
 
@@ -312,6 +327,13 @@ func _refresh_char_btns() -> void:
 	_passive_desc.text = _get_char_passive()
 	for cid in _char_btns:
 		UITheme.style_chip(_char_btns[cid], GameState.current_character == cid, UITheme.ACCENT_CYAN)
+	if has_meta("char_preview"):
+		var preview: TextureRect = get_meta("char_preview")
+		if is_instance_valid(preview):
+			var tex_path: String = Player.HERO_TEXTURES.get(GameState.current_character, Player.HERO_TEXTURES["mage"])
+			preview.texture = load(tex_path)
+			var sk = GameState.SKINS.get(GameState.selected_skin, GameState.SKINS["default"])
+			preview.modulate = sk["color"]
 
 
 func _build_skin(box: VBoxContainer) -> void:
@@ -346,6 +368,11 @@ func _build_skin(box: VBoxContainer) -> void:
 
 func _refresh_skin_btns() -> void:
 	_skin_label.text = "皮肤：" + _get_skin_name()
+	if has_meta("char_preview"):
+		var preview: TextureRect = get_meta("char_preview")
+		if is_instance_valid(preview):
+			var sk_cur = GameState.SKINS.get(GameState.selected_skin, GameState.SKINS["default"])
+			preview.modulate = sk_cur["color"]
 	var unlocked = SaveSystem.data.get("unlocked_skins", ["default"])
 	for sid in _skin_btns:
 		var sk = GameState.SKINS[sid]
