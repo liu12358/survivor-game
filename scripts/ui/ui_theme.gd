@@ -156,6 +156,27 @@ static func style_label_shadow(lbl: Label, size: int = -1, color: Color = Color.
 	lbl.add_theme_constant_override("shadow_offset_y", 2)
 
 
+static func get_safe_margins(viewport: Viewport) -> Dictionary:
+	"""换算移动端挖孔屏/刘海屏 Safe Area 到逻辑画布边距（桌面端返回全 0）"""
+	var res := {"left": 0.0, "right": 0.0, "top": 0.0, "bottom": 0.0}
+	if not (OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")):
+		return res
+	if not viewport:
+		return res
+	var screen_sz := Vector2(DisplayServer.screen_get_size())
+	if screen_sz.x <= 0.0 or screen_sz.y <= 0.0:
+		return res
+	var safe := DisplayServer.get_display_safe_area()
+	var vp_sz := viewport.get_visible_rect().size
+	var sx := vp_sz.x / screen_sz.x
+	var sy := vp_sz.y / screen_sz.y
+	res["left"] = maxf(0.0, float(safe.position.x) * sx)
+	res["top"] = maxf(0.0, float(safe.position.y) * sy)
+	res["right"] = maxf(0.0, (screen_sz.x - float(safe.end.x)) * sx)
+	res["bottom"] = maxf(0.0, (screen_sz.y - float(safe.end.y)) * sy)
+	return res
+
+
 static func attach_starfield(parent: Control, star_count: int = 75) -> Control:
 	var sf := StarfieldControl.new()
 	sf.star_count = star_count

@@ -58,15 +58,18 @@ func _build_ui() -> void:
 	_knob.visible = false
 	add_child(_knob)
 
-	# 右上角精致圆角暂停按钮（留出顶部经验条间距）
+	# 右上角精致圆角暂停按钮（留出顶部经验条与全面屏安全区边距）
+	var sm := UITheme.get_safe_margins(get_viewport())
+	var r_pad := 14.0 + float(sm["right"])
+	var t_pad := 18.0 + float(sm["top"])
 	_pause_btn = Button.new()
 	_pause_btn.text = "⏸"
 	_pause_btn.add_theme_font_size_override("font_size", 22)
 	_pause_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_pause_btn.offset_left = -64
-	_pause_btn.offset_top = 18
-	_pause_btn.offset_right = -14
-	_pause_btn.offset_bottom = 66
+	_pause_btn.offset_left = -r_pad - 50.0
+	_pause_btn.offset_top = t_pad
+	_pause_btn.offset_right = -r_pad
+	_pause_btn.offset_bottom = t_pad + 48.0
 	var st := StyleBoxFlat.new()
 	st.bg_color = Color(0.10, 0.14, 0.24, 0.82)
 	st.border_width_left = 2

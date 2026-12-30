@@ -21,12 +21,15 @@ const UPDATE_INTERVAL: float = 0.2
 
 
 func _ready() -> void:
-	# 精准置于右上角暂停按钮（bottom=66）正下方，彻底避免重叠
+	# 精准置于右上角暂停按钮正下方，兼容全面屏安全区
+	var sm := UITheme.get_safe_margins(get_viewport())
+	var r_pad := 14.0 + float(sm["right"])
+	var t_pad := 76.0 + float(sm["top"])
 	set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	offset_left = -MINIMAP_SIZE.x - 14
-	offset_top = 76
-	offset_right = -14
-	offset_bottom = MINIMAP_SIZE.y + 76
+	offset_left = -MINIMAP_SIZE.x - r_pad
+	offset_top = t_pad
+	offset_right = -r_pad
+	offset_bottom = MINIMAP_SIZE.y + t_pad
 	custom_minimum_size = MINIMAP_SIZE
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE

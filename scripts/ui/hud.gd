@@ -20,6 +20,9 @@ var mode_label: Label
 var boss_hp_bar: ProgressBar
 var boss_name_label: Label
 var _boss_banner: PanelContainer
+var _boss_countdown_pill: PanelContainer
+var _boss_countdown_label: Label
+var _buff_bar: HBoxContainer
 var low_hp_overlay: ColorRect
 
 var _low_hp_tween: Tween
@@ -29,9 +32,10 @@ var _hp_tween: Tween = null
 var _exp_tween: Tween = null
 var _boss_bar_tween: Tween = null
 var _enemy_count_timer: float = 0.0
+var _buff_ui_timer: float = 0.0
 var _streak_label: Label
-var _weapon_labels: Dictionary = {}  # {weapon_id: Label}
-var _passive_labels: Dictionary = {}  # {passive_id: Label}
+var _weapon_slots: Array[Dictionary] = []   # 6个固定武器格子 [{panel, icon, lv, style}]
+var _passive_slots: Array[Dictionary] = []  # 6个固定被动格子 [{panel, icon, lv, style}]
 var _dps_label: Label
 var _dps_timer: float = 0.0
 var _dps_damage: float = 0.0
@@ -57,6 +61,12 @@ func _process(_delta: float) -> void:
 		var count = GameState.get_cached_group("enemy").size()
 		enemy_label.text = "👹 %d" % count
 		_update_shield_display()
+
+	# 地图地形状态 & 限时 Buff 胶囊每 0.2s 刷新
+	_buff_ui_timer += _delta
+	if _buff_ui_timer >= 0.2:
+		_buff_ui_timer = 0.0
+		_refresh_buff_bar()
 
 	# DPS 每秒计算一次
 	_dps_timer += _delta
@@ -98,11 +108,12 @@ func _create_ui() -> void:
 	exp_bar.add_theme_stylebox_override("fill", exp_fill)
 	add_child(exp_bar)
 
-	# ─── 左上角：深空状态卡片（角色 + 等级 + 血条/护盾 + 装备栏，不与左下摇杆打架）───
+	# ─── 左上角：深空状态卡片（角色 + 等级 + 血条/护盾 + 6+6装备格子，兼容全面屏安全区）───
+	var sm := UITheme.get_safe_margins(get_viewport())
 	var left_wrap = VBoxContainer.new()
 	left_wrap.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	left_wrap.offset_left = 14
-	left_wrap.offset_top = 18
+	left_wrap.offset_left = 14.0 + float(sm["left"])
+	left_wrap.offset_top = 18.0 + float(sm["top"])
 	left_wrap.add_theme_constant_override("separation", 6)
 	left_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(left_wrap)
@@ -200,18 +211,12 @@ func _create_ui() -> void:
 	hp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hp_bar.add_child(hp_label)
 
-	# 装备栏（紧跟左上状态卡下方，绝不被手机左手摇杆遮挡）
-	var equip_panel = PanelContainer.new()
-	equip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	equip_panel.add_theme_stylebox_override("panel", UITheme.make_pill_style(
-		Color(0.05, 0.08, 0.14, 0.68), Color(0.28, 0.42, 0.68, 0.35), 10, 10, 5
-	))
-	left_wrap.add_child(equip_panel)
-
+	# 装备栏（6+6 可视化格子槽位，紧跟左上状态卡下方）
 	equip_box = VBoxContainer.new()
-	equip_box.add_theme_constant_override("separation", 3)
+	equip_box.add_theme_constant_override("separation", 4)
 	equip_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	equip_panel.add_child(equip_box)
+	left_wrap.add_child(equip_box)
+	_build_equip_slots()
 
 	# ─── 顶部正中：大号倒计时 + 紧凑数据药丸栏（经典割草布局，与右上小地图/暂停彻底分离）───
 	var top_center = VBoxContainer.new()
@@ -281,6 +286,28 @@ func _create_ui() -> void:
 	_dps_label.text = "⚡ 0"
 	UITheme.style_label_shadow(_dps_label, 13, Color(0.55, 0.88, 1.0))
 	stat_row.add_child(_dps_label)
+
+	# ─── 实时 Buff & 地图地形状态栏（位于数据药丸正下方）───
+	_buff_bar = HBoxContainer.new()
+	_buff_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_buff_bar.add_theme_constant_override("separation", 6)
+	_buff_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_center.add_child(_buff_bar)
+
+	# ─── Boss 30 秒倒计时提示胶囊（默认隐藏）───
+	_boss_countdown_pill = PanelContainer.new()
+	_boss_countdown_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_boss_countdown_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_countdown_pill.visible = false
+	_boss_countdown_pill.add_theme_stylebox_override("panel", UITheme.make_pill_style(
+		Color(0.30, 0.05, 0.12, 0.88), Color(1.0, 0.28, 0.36, 0.85), 10, 14, 4
+	))
+	top_center.add_child(_boss_countdown_pill)
+
+	_boss_countdown_label = Label.new()
+	_boss_countdown_label.text = ""
+	UITheme.style_label_shadow(_boss_countdown_label, 13, Color(1.0, 0.82, 0.84))
+	_boss_countdown_pill.add_child(_boss_countdown_label)
 
 	# ─── 连杀提示（居中上方，避开顶部胶囊）───
 	_streak_label = Label.new()
@@ -387,6 +414,8 @@ func _connect_signals() -> void:
 	EventBus.low_hp_warning_triggered.connect(_show_low_hp_warning)
 	EventBus.low_hp_warning_cleared.connect(_hide_low_hp_warning)
 	EventBus.boss_spawned.connect(_on_boss_spawned)
+	EventBus.boss_countdown_started.connect(_on_boss_countdown)
+	EventBus.boss_countdown_tick.connect(_on_boss_countdown)
 	EventBus.boss_hp_changed.connect(_on_boss_hp_changed)
 	EventBus.boss_killed.connect(_on_boss_killed)
 	EventBus.boss_phase_changed.connect(_on_boss_phase_changed)
@@ -551,7 +580,15 @@ func _update_shield_display(cur_hp: float = -1.0) -> void:
 			hp_label.text = "%d / %d" % [int(maxf(0.0, cur_hp)), int(GameState.max_hp)]
 
 
+func _on_boss_countdown(remaining: int) -> void:
+	if _boss_countdown_pill and _boss_countdown_label:
+		_boss_countdown_pill.visible = (remaining > 0)
+		_boss_countdown_label.text = "⚠ 暗影领主将在 %ds 后降临！" % remaining
+
+
 func _on_boss_spawned() -> void:
+	if _boss_countdown_pill:
+		_boss_countdown_pill.visible = false
 	var bb = get_node_or_null("BossBox")
 	if bb:
 		if _boss_bar_tween:
@@ -635,69 +672,153 @@ func _on_upgrade_selected(_id: String) -> void:
 	_refresh_equip()
 
 
+func _build_equip_slots() -> void:
+	_weapon_slots.clear()
+	_passive_slots.clear()
+	var wrow := HBoxContainer.new()
+	wrow.add_theme_constant_override("separation", 4)
+	wrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	equip_box.add_child(wrow)
+	for _i in range(6):
+		var slot := _create_slot_cell(36, 16)
+		wrow.add_child(slot["panel"])
+		_weapon_slots.append(slot)
+
+	var prow := HBoxContainer.new()
+	prow.add_theme_constant_override("separation", 4)
+	prow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	equip_box.add_child(prow)
+	for _i in range(6):
+		var slot := _create_slot_cell(30, 13)
+		prow.add_child(slot["panel"])
+		_passive_slots.append(slot)
+
+
+func _create_slot_cell(cell_size: int, icon_size: int) -> Dictionary:
+	var panel := Panel.new()
+	panel.custom_minimum_size = Vector2(cell_size, cell_size)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.05, 0.08, 0.14, 0.65)
+	style.border_width_left = 1
+	style.border_width_right = 1
+	style.border_width_top = 1
+	style.border_width_bottom = 1
+	style.border_color = Color(0.28, 0.40, 0.62, 0.35)
+	style.corner_radius_top_left = 7
+	style.corner_radius_top_right = 7
+	style.corner_radius_bottom_left = 7
+	style.corner_radius_bottom_right = 7
+	panel.add_theme_stylebox_override("panel", style)
+
+	var icon := Label.new()
+	icon.set_anchors_preset(Control.PRESET_FULL_RECT)
+	icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	icon.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	icon.add_theme_font_size_override("font_size", icon_size)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(icon)
+
+	var lv := Label.new()
+	lv.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	lv.offset_left = -22
+	lv.offset_top = -14
+	lv.offset_right = -2
+	lv.offset_bottom = 0
+	lv.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	UITheme.style_label_shadow(lv, 10, Color(0.95, 0.96, 1.0))
+	lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(lv)
+
+	return {"panel": panel, "icon": icon, "lv": lv, "style": style}
+
+
 func _refresh_equip() -> void:
-	if not equip_box:
+	if _weapon_slots.is_empty():
 		return
+	var w_keys: Array = GameState.active_weapons.keys()
+	for i in range(_weapon_slots.size()):
+		var slot: Dictionary = _weapon_slots[i]
+		var st: StyleBoxFlat = slot["style"]
+		var icon_lbl: Label = slot["icon"]
+		var lv_lbl: Label = slot["lv"]
+		if i < w_keys.size():
+			var wid: String = str(w_keys[i])
+			var wlv: int = int(GameState.active_weapons[wid])
+			var is_super: bool = GameState.super_weapons.has(wid)
+			icon_lbl.text = WEAPON_ICONS.get(wid, "⚔️")
+			lv_lbl.text = "★" if is_super else str(wlv)
+			lv_lbl.modulate = Color(1.0, 0.88, 0.30) if is_super else (Color(1.0, 0.72, 0.35) if wlv >= 7 else Color.WHITE)
+			st.bg_color = Color(0.16, 0.14, 0.08, 0.88) if is_super else Color(0.08, 0.13, 0.24, 0.85)
+			st.border_color = Color(1.0, 0.84, 0.24, 0.95) if is_super else Color(0.38, 0.64, 0.98, 0.75)
+			st.border_width_left = 2 if is_super else 1
+			st.border_width_right = 2 if is_super else 1
+			st.border_width_top = 2 if is_super else 1
+			st.border_width_bottom = 2 if is_super else 1
+		else:
+			icon_lbl.text = ""
+			lv_lbl.text = ""
+			st.bg_color = Color(0.05, 0.08, 0.14, 0.45)
+			st.border_color = Color(0.24, 0.34, 0.52, 0.28)
+			st.border_width_left = 1
+			st.border_width_right = 1
+			st.border_width_top = 1
+			st.border_width_bottom = 1
 
-	# ─── 武器行（复用 Label，避免每次升级销毁重建）───
-	var wrow: HBoxContainer = equip_box.get_node_or_null("WeaponRow") as HBoxContainer
-	if not wrow:
-		wrow = HBoxContainer.new()
-		wrow.name = "WeaponRow"
-		wrow.add_theme_constant_override("separation", 6)
-		wrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		equip_box.add_child(wrow)
+	var p_keys: Array = GameState.active_passives.keys()
+	for i in range(_passive_slots.size()):
+		var slot: Dictionary = _passive_slots[i]
+		var st: StyleBoxFlat = slot["style"]
+		var icon_lbl: Label = slot["icon"]
+		var lv_lbl: Label = slot["lv"]
+		if i < p_keys.size():
+			var pid: String = str(p_keys[i])
+			var plv: int = int(GameState.active_passives[pid])
+			icon_lbl.text = PASSIVE_ICONS.get(pid, "·")
+			lv_lbl.text = str(plv)
+			lv_lbl.modulate = Color(0.55, 0.96, 0.72) if plv >= 5 else Color(0.82, 0.92, 1.0)
+			st.bg_color = Color(0.07, 0.14, 0.20, 0.82)
+			st.border_color = Color(0.32, 0.76, 0.86, 0.72)
+		else:
+			icon_lbl.text = ""
+			lv_lbl.text = ""
+			st.bg_color = Color(0.05, 0.08, 0.14, 0.38)
+			st.border_color = Color(0.24, 0.34, 0.52, 0.22)
 
-	var seen_weapons: Array[String] = []
-	for wid in GameState.active_weapons:
-		seen_weapons.append(wid)
-		var lbl: Label = _weapon_labels.get(wid)
-		if not lbl or not is_instance_valid(lbl):
-			lbl = Label.new()
-			lbl.add_theme_font_size_override("font_size", 16)
-			_weapon_labels[wid] = lbl
-			wrow.add_child(lbl)
-		var is_super = GameState.super_weapons.has(wid)
-		lbl.text = "%s%d%s" % [WEAPON_ICONS.get(wid, "⚔️"), int(GameState.active_weapons[wid]), ("★" if is_super else "")]
-		lbl.modulate = Color(1.0, 0.85, 0.3) if is_super else Color.WHITE
-		lbl.visible = true
 
-	# 移除已不在 active_weapons 中的标签
-	for wid in _weapon_labels.keys():
-		if not seen_weapons.has(wid):
-			var lbl = _weapon_labels[wid]
-			if is_instance_valid(lbl):
-				lbl.queue_free()
-			_weapon_labels.erase(wid)
+func _refresh_buff_bar() -> void:
+	if not _buff_bar:
+		return
+	for ch in _buff_bar.get_children():
+		ch.queue_free()
 
-	# ─── 被动行（同理）───
-	var prow: HBoxContainer = equip_box.get_node_or_null("PassiveRow") as HBoxContainer
-	if not prow:
-		prow = HBoxContainer.new()
-		prow.name = "PassiveRow"
-		prow.add_theme_constant_override("separation", 6)
-		prow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		equip_box.add_child(prow)
+	var badges: Array[Dictionary] = []
+	if GameState.zone_damage_mult > 1.01:
+		badges.append({"txt": "⚡ 星能灌注 +30%伤害", "bg": Color(0.24, 0.10, 0.36, 0.88), "bd": Color(1.0, 0.82, 0.35, 0.9)})
+	if GameState.zone_slow_amount > 0.01:
+		badges.append({"txt": "🧊 寒潭减速 -25%", "bg": Color(0.06, 0.18, 0.28, 0.88), "bd": Color(0.38, 0.84, 1.0, 0.85)})
+	if GameState.invincible_buff:
+		var rem: float = float(GameState.active_buffs.get("invincible", 0.0))
+		badges.append({"txt": "⭐ 无敌 %.1fs" % rem, "bg": Color(0.28, 0.22, 0.05, 0.88), "bd": Color(1.0, 0.92, 0.35, 0.9)})
+	if GameState.damage_buff_mult > 1.01:
+		var rem: float = float(GameState.active_buffs.get("damage", 0.0))
+		badges.append({"txt": "🔥 增伤 %.1fs" % rem, "bg": Color(0.30, 0.10, 0.06, 0.88), "bd": Color(1.0, 0.52, 0.22, 0.9)})
+	if GameState.speed_buff_mult > 1.01:
+		var rem: float = float(GameState.active_buffs.get("speed", 0.0))
+		badges.append({"txt": "💨 加速 %.1fs" % rem, "bg": Color(0.06, 0.24, 0.14, 0.88), "bd": Color(0.35, 0.95, 0.55, 0.9)})
+	if GameState.exp_buff_mult > 1.01:
+		var rem: float = float(GameState.active_buffs.get("exp", 0.0))
+		badges.append({"txt": "💎 双倍经验 %.1fs" % rem, "bg": Color(0.08, 0.18, 0.34, 0.88), "bd": Color(0.45, 0.82, 1.0, 0.9)})
 
-	var seen_passives: Array[String] = []
-	for pid in GameState.active_passives:
-		seen_passives.append(pid)
-		var lbl: Label = _passive_labels.get(pid)
-		if not lbl or not is_instance_valid(lbl):
-			lbl = Label.new()
-			lbl.add_theme_font_size_override("font_size", 13)
-			lbl.modulate = Color(0.8, 0.9, 1.0)
-			_passive_labels[pid] = lbl
-			prow.add_child(lbl)
-		lbl.text = "%s%d" % [PASSIVE_ICONS.get(pid, "·"), int(GameState.active_passives[pid])]
-		lbl.visible = true
-
-	for pid in _passive_labels.keys():
-		if not seen_passives.has(pid):
-			var lbl = _passive_labels[pid]
-			if is_instance_valid(lbl):
-				lbl.queue_free()
-			_passive_labels.erase(pid)
+	for b in badges:
+		var pill := PanelContainer.new()
+		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pill.add_theme_stylebox_override("panel", UITheme.make_pill_style(b["bg"], b["bd"], 8, 10, 2))
+		var l := Label.new()
+		l.text = b["txt"]
+		UITheme.style_label_shadow(l, 11, Color(0.98, 0.98, 1.0))
+		pill.add_child(l)
+		_buff_bar.add_child(pill)
 
 
 func _add_minimap() -> void:

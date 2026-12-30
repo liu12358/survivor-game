@@ -26,12 +26,13 @@ func _create_ui() -> void:
 	# 动态深空星屑背景
 	UITheme.attach_starfield(self, 85)
 
-	# 顶部栏：标题 + 右上角生涯战绩胶囊
+	# 顶部栏：标题 + 右上角生涯战绩胶囊（兼容全面屏安全区）
+	var sm := UITheme.get_safe_margins(get_viewport())
 	var header = MarginContainer.new()
 	header.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	header.add_theme_constant_override("margin_left", 28)
-	header.add_theme_constant_override("margin_right", 28)
-	header.add_theme_constant_override("margin_top", 20)
+	header.add_theme_constant_override("margin_left", int(28.0 + float(sm["left"])))
+	header.add_theme_constant_override("margin_right", int(28.0 + float(sm["right"])))
+	header.add_theme_constant_override("margin_top", int(20.0 + float(sm["top"])))
 	add_child(header)
 
 	var header_box = HBoxContainer.new()
