@@ -100,20 +100,21 @@ func _physics_process(_delta: float) -> void:
 	# 开局位置保护：未输入前强制留在原点，防止瞬移/滑出
 	if _spawn_protected:
 		var pdir = Input.get_vector("move_left", "move_right", "move_up", "move_down")
-		if pdir.length() > 0.2:
+		if pdir.length() < 0.2:
 			var js = get_tree().get_first_node_in_group("joystick")
 			if js and js.has_method("get_direction"):
 				var jd = js.get_direction()
-				if jd.length() > 0.15:
+				if jd.length() > 0.12:
 					pdir = jd
-		if pdir.length() > 0.2:
+		if pdir.length() > 0.12:
 			_spawn_protected = false
 			# 淡出保护光环
 			if _spawn_ring:
-				var fade := create_tween()
-				fade.tween_property(_spawn_ring, "modulate:a", 0.0, 0.3)
-				fade.tween_callback(func(): _spawn_ring.queue_free())
+				var ring_ref := _spawn_ring
 				_spawn_ring = null
+				var fade := ring_ref.create_tween()
+				fade.tween_property(ring_ref, "modulate:a", 0.0, 0.3)
+				fade.tween_callback(ring_ref.queue_free)
 			if _spawn_visual:
 				_spawn_visual.kill()
 				_spawn_visual = null
@@ -134,10 +135,10 @@ func _physics_process(_delta: float) -> void:
 		var js = get_tree().get_first_node_in_group("joystick")
 		if js and js.has_method("get_direction"):
 			var jd = js.get_direction()
-			if jd.length() > 0.15:
+			if jd.length() > 0.12:
 				input_dir = jd
 
-	if input_dir.length() > 0.2:
+	if input_dir.length() > 0.12:
 		velocity = input_dir * spd
 	else:
 		velocity = velocity.move_toward(Vector2.ZERO, spd * 3.0)
@@ -376,11 +377,14 @@ func _spawn_trail(delta: float) -> void:
 	if _trail_timer < 0.05:
 		return
 	_trail_timer = 0.0
+	var scene := get_tree().current_scene
+	if not scene:
+		return
 	var p = ColorRect.new()
 	p.color = Color(0.3, 0.6, 0.9, 0.5)
 	p.size = Vector2(6, 6)
 	p.pivot_offset = Vector2(3, 3)
-	get_tree().current_scene.add_child(p)
+	scene.add_child(p)
 	p.global_position = global_position
 	var t = p.create_tween()
 	t.tween_property(p, "color:a", 0.0, 0.4)

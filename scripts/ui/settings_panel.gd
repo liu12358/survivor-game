@@ -12,24 +12,32 @@ func _s(key: String, fallback = null):
 
 
 func _create_ui() -> void:
-	var bg = ColorRect.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.08, 0.10, 0.15)
-	add_child(bg)
+	UITheme.attach_starfield(self, 55)
 
 	var title = Label.new()
-	title.text = "⚙️ 设置"
-	title.add_theme_font_size_override("font_size", 34)
+	title.text = "⚙️ 游戏设置"
+	UITheme.style_label_shadow(title, 34, Color(0.95, 0.97, 1.0))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	title.offset_top = 40
+	title.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	title.offset_top = 24
 	add_child(title)
 
+	var center = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.offset_top = 76
+	center.offset_bottom = -20
+	add_child(center)
+
+	var card = PanelContainer.new()
+	card.custom_minimum_size = Vector2(520, 0)
+	card.add_theme_stylebox_override("panel", UITheme.make_card_style(
+		Color(0.08, 0.11, 0.19, 0.92), Color(0.34, 0.52, 0.84, 0.65), 16, 26, 20, 12
+	))
+	center.add_child(card)
+
 	var vbox = VBoxContainer.new()
-	vbox.set_anchors_preset(Control.PRESET_CENTER)
-	vbox.offset_top = -40
-	vbox.add_theme_constant_override("separation", 16)
-	add_child(vbox)
+	vbox.add_theme_constant_override("separation", 12)
+	card.add_child(vbox)
 
 	# 主音量滑块
 	var vol = _add_slider_row(vbox, "🔊 主音量", "master_volume", 0.0, 1.0)
@@ -68,26 +76,32 @@ func _create_ui() -> void:
 	# 伤害数字
 	_add_toggle_row(vbox, "🔢 伤害数字", "damage_numbers")
 
-	# 全屏
-	var fs = _add_toggle_row(vbox, "🖥️ 全屏", "fullscreen")
-	fs.toggled.connect(func(b):
-		SaveSystem.set_setting("fullscreen", b)
-		if b:
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
-		else:
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-	)
+	# 全屏（仅桌面端显示）
+	if not (OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")):
+		var fs = _add_toggle_row(vbox, "🖥️ 全屏", "fullscreen")
+		fs.toggled.connect(func(b):
+			SaveSystem.set_setting("fullscreen", b)
+			if b:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+			else:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		)
 
 	var spacer = Control.new()
-	spacer.custom_minimum_size = Vector2(0, 10)
+	spacer.custom_minimum_size = Vector2(0, 8)
 	vbox.add_child(spacer)
 
 	var back_btn = Button.new()
 	back_btn.text = "← 返回主菜单"
-	back_btn.custom_minimum_size = Vector2(200, 44)
-	back_btn.add_theme_font_size_override("font_size", 16)
+	back_btn.custom_minimum_size = Vector2(220, 46)
+	back_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	UITheme.style_button(back_btn, UITheme.ACCENT_SLATE, 16, 12, true)
 	vbox.add_child(back_btn)
-	back_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn"))
+	back_btn.pressed.connect(func():
+		if has_node("/root/AudioManager"):
+			get_node("/root/AudioManager").play_sfx_ui_click()
+		get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
+	)
 
 	# 初始化音量：统一由 AudioManager 从存档应用
 	AudioManager.apply_saved_volumes()

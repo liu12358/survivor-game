@@ -55,7 +55,7 @@ func _process(_delta: float) -> void:
 	if _enemy_count_timer >= 0.5:
 		_enemy_count_timer = 0.0
 		var count = GameState.get_cached_group("enemy").size()
-		enemy_label.text = "怪物: %d" % count
+		enemy_label.text = "👹 %d" % count
 		_update_shield_display()
 
 	# DPS 每秒计算一次
@@ -64,7 +64,7 @@ func _process(_delta: float) -> void:
 		_dps_timer = 0.0
 		_current_dps = _dps_damage
 		_dps_damage = 0.0
-		_dps_label.text = "DPS: %.0f" % _current_dps
+		_dps_label.text = "⚡ %.0f" % _current_dps
 
 
 func _create_ui() -> void:
@@ -79,8 +79,8 @@ func _create_ui() -> void:
 	# ─── 顶部通栏经验条（屏幕最顶部全宽流光横条）───
 	exp_bar = ProgressBar.new()
 	exp_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	exp_bar.custom_minimum_size = Vector2(0, 8)
-	exp_bar.offset_bottom = 8
+	exp_bar.custom_minimum_size = Vector2(0, 9)
+	exp_bar.offset_bottom = 9
 	exp_bar.show_percentage = false
 	exp_bar.min_value = 0
 	exp_bar.max_value = 100
@@ -88,64 +88,83 @@ func _create_ui() -> void:
 	exp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var exp_bg = StyleBoxFlat.new()
-	exp_bg.bg_color = Color(0.06, 0.08, 0.14, 0.85)
+	exp_bg.bg_color = Color(0.05, 0.07, 0.13, 0.90)
 	exp_bar.add_theme_stylebox_override("background", exp_bg)
 
 	var exp_fill = StyleBoxFlat.new()
-	exp_fill.bg_color = Color(0.28, 0.65, 1.0)
+	exp_fill.bg_color = Color(0.28, 0.68, 1.0)
 	exp_fill.border_width_bottom = 1
-	exp_fill.border_color = Color(0.6, 0.88, 1.0, 0.8)
+	exp_fill.border_color = Color(0.70, 0.93, 1.0, 0.9)
 	exp_bar.add_theme_stylebox_override("fill", exp_fill)
 	add_child(exp_bar)
 
-	# ─── 主容器 ───
-	var margin = MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 14)
-	margin.add_theme_constant_override("margin_top", 14)
-	margin.add_theme_constant_override("margin_right", 14)
-	margin.add_theme_constant_override("margin_bottom", 10)
-	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(margin)
+	# ─── 左上角：深空状态卡片（角色 + 等级 + 血条/护盾 + 装备栏，不与左下摇杆打架）───
+	var left_wrap = VBoxContainer.new()
+	left_wrap.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	left_wrap.offset_left = 14
+	left_wrap.offset_top = 18
+	left_wrap.add_theme_constant_override("separation", 6)
+	left_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(left_wrap)
 
-	var hbox = HBoxContainer.new()
-	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_child(hbox)
+	var status_card = PanelContainer.new()
+	status_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status_card.add_theme_stylebox_override("panel", UITheme.make_pill_style(
+		Color(0.06, 0.09, 0.17, 0.80), Color(0.32, 0.52, 0.84, 0.55), 12, 12, 8
+	))
+	left_wrap.add_child(status_card)
 
-	# ─── 左面板 ───
 	var left_panel = VBoxContainer.new()
-	left_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_panel.add_theme_constant_override("separation", 5)
 	left_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hbox.add_child(left_panel)
+	status_card.add_child(left_panel)
 
-	# 等级标签
+	var top_meta = HBoxContainer.new()
+	top_meta.add_theme_constant_override("separation", 10)
+	top_meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left_panel.add_child(top_meta)
+
+	var char_label = Label.new()
+	var char_names = {"mage": "🧙 法师", "argo": "⚔️ 剑圣", "selene": "🏹 弓手", "little_fried_egg": "🍳 小煎蛋"}
+	char_label.text = char_names.get(GameState.current_character, "🧙 法师")
+	UITheme.style_label_shadow(char_label, 14, Color(0.85, 0.92, 1.0))
+	top_meta.add_child(char_label)
+
 	level_label = Label.new()
 	level_label.text = "Lv.1"
-	level_label.add_theme_font_size_override("font_size", 18)
-	left_panel.add_child(level_label)
+	level_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	UITheme.style_label_shadow(level_label, 15, Color(1.0, 0.88, 0.38))
+	top_meta.add_child(level_label)
 
 	# HP条
 	hp_bar = ProgressBar.new()
-	hp_bar.custom_minimum_size = Vector2(300, 24)
+	hp_bar.custom_minimum_size = Vector2(230, 22)
 	hp_bar.show_percentage = false
 	hp_bar.min_value = 0
 	hp_bar.max_value = GameState.max_hp
 	hp_bar.value = GameState.current_hp
+	hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var hp_bg = StyleBoxFlat.new()
-	hp_bg.bg_color = Color(0.15, 0.15, 0.15, 0.8)
-	hp_bg.corner_radius_top_left = 4
-	hp_bg.corner_radius_top_right = 4
-	hp_bg.corner_radius_bottom_left = 4
-	hp_bg.corner_radius_bottom_right = 4
+	hp_bg.bg_color = Color(0.10, 0.11, 0.15, 0.92)
+	hp_bg.border_width_left = 1
+	hp_bg.border_width_right = 1
+	hp_bg.border_width_top = 1
+	hp_bg.border_width_bottom = 1
+	hp_bg.border_color = Color(0.35, 0.42, 0.56, 0.5)
+	hp_bg.corner_radius_top_left = 6
+	hp_bg.corner_radius_top_right = 6
+	hp_bg.corner_radius_bottom_left = 6
+	hp_bg.corner_radius_bottom_right = 6
 	hp_bar.add_theme_stylebox_override("background", hp_bg)
 
 	var hp_fill = StyleBoxFlat.new()
-	hp_fill.bg_color = Color(0.2, 0.75, 0.3)
-	hp_fill.corner_radius_top_left = 4
-	hp_fill.corner_radius_top_right = 4
-	hp_fill.corner_radius_bottom_left = 4
-	hp_fill.corner_radius_bottom_right = 4
+	hp_fill.bg_color = Color(0.22, 0.78, 0.36)
+	hp_fill.corner_radius_top_left = 6
+	hp_fill.corner_radius_top_right = 6
+	hp_fill.corner_radius_bottom_left = 6
+	hp_fill.corner_radius_bottom_right = 6
 	hp_bar.add_theme_stylebox_override("fill", hp_fill)
 
 	left_panel.add_child(hp_bar)
@@ -162,112 +181,124 @@ func _create_ui() -> void:
 	var sh_bg = StyleBoxEmpty.new()
 	shield_bar.add_theme_stylebox_override("background", sh_bg)
 	var sh_fill = StyleBoxFlat.new()
-	sh_fill.bg_color = Color(0.25, 0.72, 1.0, 0.55)
+	sh_fill.bg_color = Color(0.25, 0.74, 1.0, 0.58)
 	sh_fill.border_width_top = 2
-	sh_fill.border_color = Color(0.7, 0.95, 1.0, 0.9)
-	sh_fill.corner_radius_top_left = 4
-	sh_fill.corner_radius_top_right = 4
-	sh_fill.corner_radius_bottom_left = 4
-	sh_fill.corner_radius_bottom_right = 4
+	sh_fill.border_color = Color(0.75, 0.96, 1.0, 0.95)
+	sh_fill.corner_radius_top_left = 6
+	sh_fill.corner_radius_top_right = 6
+	sh_fill.corner_radius_bottom_left = 6
+	sh_fill.corner_radius_bottom_right = 6
 	shield_bar.add_theme_stylebox_override("fill", sh_fill)
 	hp_bar.add_child(shield_bar)
 
 	hp_label = Label.new()
 	hp_label.text = "100 / 100"
-	hp_label.add_theme_font_size_override("font_size", 12)
-	hp_label.add_theme_color_override("font_shadow_color", Color.BLACK)
-	hp_label.add_theme_constant_override("shadow_offset_x", 1)
-	hp_label.add_theme_constant_override("shadow_offset_y", 1)
+	UITheme.style_label_shadow(hp_label, 12, Color.WHITE)
 	hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hp_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hp_bar.add_child(hp_label)
 
-	# ─── 中间弹性间距 ───
-	var spacer = Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hbox.add_child(spacer)
+	# 装备栏（紧跟左上状态卡下方，绝不被手机左手摇杆遮挡）
+	var equip_panel = PanelContainer.new()
+	equip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	equip_panel.add_theme_stylebox_override("panel", UITheme.make_pill_style(
+		Color(0.05, 0.08, 0.14, 0.68), Color(0.28, 0.42, 0.68, 0.35), 10, 10, 5
+	))
+	left_wrap.add_child(equip_panel)
 
-	# ─── 右面板 ───
-	var right_panel = VBoxContainer.new()
-	right_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
-	right_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hbox.add_child(right_panel)
+	equip_box = VBoxContainer.new()
+	equip_box.add_theme_constant_override("separation", 3)
+	equip_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	equip_panel.add_child(equip_box)
+
+	# ─── 顶部正中：大号倒计时 + 紧凑数据药丸栏（经典割草布局，与右上小地图/暂停彻底分离）───
+	var top_center = VBoxContainer.new()
+	top_center.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	top_center.offset_top = 16
+	top_center.offset_left = -210
+	top_center.offset_right = 210
+	top_center.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_center.add_theme_constant_override("separation", 5)
+	top_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(top_center)
+
+	var timer_pill = PanelContainer.new()
+	timer_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	timer_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	timer_pill.add_theme_stylebox_override("panel", UITheme.make_pill_style(
+		Color(0.06, 0.09, 0.18, 0.84), Color(0.45, 0.68, 1.0, 0.62), 14, 18, 4
+	))
+	top_center.add_child(timer_pill)
+
+	var timer_row = HBoxContainer.new()
+	timer_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	timer_row.add_theme_constant_override("separation", 10)
+	timer_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	timer_pill.add_child(timer_row)
 
 	mode_label = Label.new()
 	mode_label.text = "🏰 关卡" if GameState.current_mode == "level" else "♾️ 无尽"
-	mode_label.add_theme_font_size_override("font_size", 14)
-	mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	mode_label.modulate = Color(0.6, 0.8, 1.0)
-	right_panel.add_child(mode_label)
-
-	# 角色名
-	var char_label = Label.new()
-	var char_names = {"mage": "🧙 法师", "argo": "⚔️ 剑圣", "selene": "🏹 弓手", "little_fried_egg": "🍳 小煎蛋"}
-	char_label.text = char_names.get(GameState.current_character, "🧙 法师")
-	char_label.add_theme_font_size_override("font_size", 12)
-	char_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	char_label.modulate = Color(0.7, 0.8, 0.9)
-	right_panel.add_child(char_label)
+	UITheme.style_label_shadow(mode_label, 13, Color(0.62, 0.82, 1.0))
+	timer_row.add_child(mode_label)
 
 	timer_label = Label.new()
 	timer_label.text = "00:00"
-	timer_label.add_theme_font_size_override("font_size", 20)
-	timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	right_panel.add_child(timer_label)
+	UITheme.style_label_shadow(timer_label, 22, Color(0.98, 0.99, 1.0))
+	timer_row.add_child(timer_label)
+
+	var stat_pill = PanelContainer.new()
+	stat_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	stat_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stat_pill.add_theme_stylebox_override("panel", UITheme.make_pill_style(
+		Color(0.05, 0.08, 0.15, 0.72), Color(0.28, 0.40, 0.62, 0.38), 10, 14, 3
+	))
+	top_center.add_child(stat_pill)
+
+	var stat_row = HBoxContainer.new()
+	stat_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	stat_row.add_theme_constant_override("separation", 14)
+	stat_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stat_pill.add_child(stat_row)
 
 	kill_label = Label.new()
-	kill_label.text = "击杀: 0"
-	kill_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	right_panel.add_child(kill_label)
+	kill_label.text = "💀 0"
+	UITheme.style_label_shadow(kill_label, 13, Color(0.96, 0.96, 0.98))
+	stat_row.add_child(kill_label)
 
 	gold_label = Label.new()
-	gold_label.text = "Gold: 0"
-	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	right_panel.add_child(gold_label)
+	gold_label.text = "💰 0"
+	UITheme.style_label_shadow(gold_label, 13, Color(1.0, 0.88, 0.35))
+	stat_row.add_child(gold_label)
 
 	enemy_label = Label.new()
-	enemy_label.text = "怪物: 0"
-	enemy_label.add_theme_font_size_override("font_size", 14)
-	enemy_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	enemy_label.modulate = Color(0.8, 0.6, 0.6)
-	right_panel.add_child(enemy_label)
+	enemy_label.text = "👹 0"
+	UITheme.style_label_shadow(enemy_label, 13, Color(0.95, 0.62, 0.62))
+	stat_row.add_child(enemy_label)
 
-	# DPS 显示
 	_dps_label = Label.new()
-	_dps_label.text = "DPS: 0"
-	_dps_label.add_theme_font_size_override("font_size", 13)
-	_dps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_dps_label.modulate = Color(1.0, 0.85, 0.4)
-	right_panel.add_child(_dps_label)
+	_dps_label.text = "⚡ 0"
+	UITheme.style_label_shadow(_dps_label, 13, Color(0.55, 0.88, 1.0))
+	stat_row.add_child(_dps_label)
 
-	# ESC 暂停提示
-	var esc_hint = Label.new()
-	esc_hint.text = "ESC 暂停"
-	esc_hint.add_theme_font_size_override("font_size", 10)
-	esc_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	esc_hint.modulate = Color(0.4, 0.45, 0.55)
-	right_panel.add_child(esc_hint)
-
-	# ─── 连杀提示（居中顶部，默认隐藏）───
+	# ─── 连杀提示（居中上方，避开顶部胶囊）───
 	_streak_label = Label.new()
 	_streak_label.text = ""
-	_streak_label.add_theme_font_size_override("font_size", 28)
+	UITheme.style_label_shadow(_streak_label, 26, Color(1.0, 0.88, 0.35))
 	_streak_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_streak_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_streak_label.offset_top = 80
+	_streak_label.offset_top = 96
 	_streak_label.z_index = 90
 	_streak_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_streak_label.visible = false
 	add_child(_streak_label)
 
-	# ─── BOSS 血条（居中顶部，默认隐藏）───
+	# ─── BOSS 血条（居中上方，紧贴数据药丸下方）───
 	var boss_box = VBoxContainer.new()
 	boss_box.name = "BossBox"
 	boss_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	boss_box.offset_top = 44
+	boss_box.offset_top = 94
 	boss_box.offset_left = -210
 	boss_box.offset_right = 210
 	boss_box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -341,16 +372,7 @@ func _create_ui() -> void:
 	_boss_banner.add_child(b_lbl)
 	add_child(_boss_banner)
 
-	# 装备栏（左下角，显示武器/被动）
-	equip_box = VBoxContainer.new()
-	equip_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	equip_box.offset_left = 12
-	equip_box.offset_top = -104
-	equip_box.offset_bottom = -10
-	equip_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(equip_box)
-
-	# 小地图（右上角）
+	# 小地图（右上角暂停按钮正下方）
 	_add_minimap()
 
 
@@ -486,12 +508,12 @@ func _on_time_updated(seconds: float) -> void:
 
 func _on_enemy_killed(_type: String, _pos: Vector2, _exp: int, _gold: int) -> void:
 	GameState.kills += 1
-	kill_label.text = "击杀: %d" % GameState.kills
+	kill_label.text = "💀 %d" % GameState.kills
 
 
 func _on_gold_collected(amount: int) -> void:
 	GameState.gold_earned += amount
-	gold_label.text = "Gold: %d" % GameState.gold_earned
+	gold_label.text = "💰 %d" % GameState.gold_earned
 
 
 func _show_low_hp_warning(_pct: float) -> void:
@@ -536,12 +558,12 @@ func _on_boss_spawned() -> void:
 			_boss_bar_tween.kill()
 		# 初始状态：透明 + 上方偏移
 		bb.modulate.a = 0.0
-		bb.offset_top = 24
+		bb.offset_top = 74
 		bb.visible = true
 		# 淡入 + 滑入
 		_boss_bar_tween = create_tween().set_parallel(true)
 		_boss_bar_tween.tween_property(bb, "modulate:a", 1.0, 0.3).set_trans(Tween.TRANS_BACK)
-		_boss_bar_tween.tween_property(bb, "offset_top", 44, 0.3).set_trans(Tween.TRANS_BACK)
+		_boss_bar_tween.tween_property(bb, "offset_top", 94, 0.3).set_trans(Tween.TRANS_BACK)
 	# 弹出 2.2 秒 Boss 登场警示横幅
 	if _boss_banner:
 		_boss_banner.visible = true
@@ -604,8 +626,8 @@ func _update_all() -> void:
 	exp_bar.max_value = GameState.exp_to_next_level
 	exp_bar.value = GameState.current_exp
 	level_label.text = "Lv.%d" % GameState.player_level
-	kill_label.text = "击杀: %d" % GameState.kills
-	gold_label.text = "Gold: %d" % GameState.gold_earned
+	kill_label.text = "💀 %d" % GameState.kills
+	gold_label.text = "💰 %d" % GameState.gold_earned
 	_refresh_equip()
 
 

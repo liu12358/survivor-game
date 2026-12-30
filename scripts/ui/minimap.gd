@@ -1,14 +1,14 @@
 # Minimap - 小地图 UI
 extends Control
 
-const MINIMAP_SIZE := Vector2(160, 160)
-const DOT_PLAYER_SIZE := 6.0
-const DOT_ENEMY_SIZE := 4.0
-const DOT_COLOR_PLAYER := Color(0.2, 0.8, 1.0)
-const DOT_COLOR_ENEMY := Color(1.0, 0.3, 0.3)
-const DOT_COLOR_BOSS := Color(0.8, 0.2, 1.0)
-const BG_COLOR := Color(0.0, 0.0, 0.0, 0.6)
-const BORDER_COLOR := Color(0.3, 0.5, 0.3, 0.8)
+const MINIMAP_SIZE := Vector2(116, 116)
+const DOT_PLAYER_SIZE := 5.0
+const DOT_ENEMY_SIZE := 3.2
+const DOT_COLOR_PLAYER := Color(0.35, 0.88, 1.0)
+const DOT_COLOR_ENEMY := Color(1.0, 0.35, 0.38)
+const DOT_COLOR_BOSS := Color(0.95, 0.30, 1.0)
+const BG_COLOR := Color(0.05, 0.08, 0.15, 0.72)
+const BORDER_COLOR := Color(0.35, 0.58, 0.92, 0.75)
 
 var _player_node: Node2D = null
 var _enemy_nodes: Array[Node2D] = []
@@ -17,11 +17,12 @@ const UPDATE_INTERVAL: float = 0.2
 
 
 func _ready() -> void:
+	# 精准置于右上角暂停按钮（bottom=66）正下方，彻底避免重叠
 	set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	offset_left = -MINIMAP_SIZE.x - 10
-	offset_top = 10
-	offset_right = -10
-	offset_bottom = MINIMAP_SIZE.y + 10
+	offset_left = -MINIMAP_SIZE.x - 14
+	offset_top = 76
+	offset_right = -14
+	offset_bottom = MINIMAP_SIZE.y + 76
 	custom_minimum_size = MINIMAP_SIZE
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -35,11 +36,11 @@ func _process(delta: float) -> void:
 
 
 func _cache_positions() -> void:
-	var players = get_tree().get_nodes_in_group("player")
+	var players = GameState.get_cached_group("player")
 	_player_node = players[0] if players.size() > 0 else null
 
 	_enemy_nodes.clear()
-	var enemies = get_tree().get_nodes_in_group("enemy")
+	var enemies = GameState.get_cached_group("enemy")
 	for enemy in enemies:
 		if is_instance_valid(enemy) and enemy is Node2D:
 			_enemy_nodes.append(enemy)

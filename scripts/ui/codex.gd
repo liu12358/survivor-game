@@ -36,34 +36,30 @@ const WEAPON_INFO = {
 
 
 func _ready() -> void:
-	var bg = ColorRect.new()
-	bg.set_anchors_preset(PRESET_FULL_RECT)
-	bg.color = Color(0.06, 0.08, 0.12)
-	add_child(bg)
+	UITheme.attach_starfield(self, 55)
 
 	var title = Label.new()
-	title.text = "📖 图鉴 · 超级武器合成"
-	title.add_theme_font_size_override("font_size", 30)
+	title.text = "📖 图鉴 · 超级武器与魔物"
+	UITheme.style_label_shadow(title, 30, Color(0.95, 0.97, 1.0))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.set_anchors_preset(PRESET_TOP_WIDE)
-	title.offset_top = 28
+	title.offset_top = 22
 	add_child(title)
 
 	var hint = Label.new()
 	hint.text = "武器升到满级 Lv7 + 对应被动升到满级 Lv5 → 升级时自动合成超武"
-	hint.add_theme_font_size_override("font_size", 15)
-	hint.modulate = Color(0.7, 0.8, 0.95)
+	UITheme.style_label_shadow(hint, 14, Color(0.68, 0.82, 0.98))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.set_anchors_preset(PRESET_TOP_WIDE)
-	hint.offset_top = 72
+	hint.offset_top = 66
 	add_child(hint)
 
 	var scroll = ScrollContainer.new()
 	scroll.set_anchors_preset(PRESET_FULL_RECT)
-	scroll.offset_top = 108
-	scroll.offset_bottom = -72
-	scroll.offset_left = 24
-	scroll.offset_right = -24
+	scroll.offset_top = 102
+	scroll.offset_bottom = -74
+	scroll.offset_left = 72
+	scroll.offset_right = -72
 	add_child(scroll)
 
 	var vbox = VBoxContainer.new()
@@ -108,32 +104,33 @@ func _ready() -> void:
 
 	var back = Button.new()
 	back.text = "← 返回主菜单"
-	back.custom_minimum_size = Vector2(200, 44)
-	back.add_theme_font_size_override("font_size", 16)
+	back.custom_minimum_size = Vector2(220, 46)
+	UITheme.style_button(back, UITheme.ACCENT_SLATE, 16, 12, true)
 	back.anchor_left = 0.5
 	back.anchor_right = 0.5
 	back.anchor_top = 1.0
 	back.anchor_bottom = 1.0
-	back.offset_left = -100
-	back.offset_right = 100
-	back.offset_top = -58
+	back.offset_left = -110
+	back.offset_right = 110
+	back.offset_top = -60
 	back.offset_bottom = -14
 	add_child(back)
-	back.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn"))
+	back.pressed.connect(func():
+		if has_node("/root/AudioManager"):
+			get_node("/root/AudioManager").play_sfx_ui_click()
+		get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
+	)
 
 
 func _make_card(r: Dictionary) -> Control:
 	var panel = PanelContainer.new()
 	panel.size_flags_horizontal = SIZE_EXPAND_FILL
-	var margin = MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 12)
-	margin.add_theme_constant_override("margin_right", 12)
-	margin.add_theme_constant_override("margin_top", 8)
-	margin.add_theme_constant_override("margin_bottom", 8)
-	panel.add_child(margin)
+	panel.add_theme_stylebox_override("panel", UITheme.make_card_style(
+		Color(0.08, 0.11, 0.19, 0.88), Color(0.92, 0.72, 0.24, 0.55), 12, 16, 10, 6
+	))
 	var vb = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 4)
-	margin.add_child(vb)
+	panel.add_child(vb)
 
 	var head = Label.new()
 	head.text = "%s   ★合成→   %s" % [r["w"], r["s"]]
@@ -160,15 +157,12 @@ func _make_card(r: Dictionary) -> Control:
 func _make_enemy_card(b: Dictionary, kills: int) -> Control:
 	var panel = PanelContainer.new()
 	panel.size_flags_horizontal = SIZE_EXPAND_FILL
-	var margin = MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 12)
-	margin.add_theme_constant_override("margin_right", 12)
-	margin.add_theme_constant_override("margin_top", 6)
-	margin.add_theme_constant_override("margin_bottom", 6)
-	panel.add_child(margin)
+	panel.add_theme_stylebox_override("panel", UITheme.make_card_style(
+		Color(0.08, 0.10, 0.17, 0.85), Color(0.58, 0.32, 0.38, 0.45), 10, 14, 8, 4
+	))
 	var vb = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 3)
-	margin.add_child(vb)
+	panel.add_child(vb)
 
 	var head = Label.new()
 	head.add_theme_font_size_override("font_size", 16)

@@ -77,23 +77,23 @@ func _create_ui() -> void:
 	# 继续无尽模式按钮（仅通关时显示）
 	_continue_endless_button = Button.new()
 	_continue_endless_button.text = "♾️ 继续无尽"
-	_continue_endless_button.custom_minimum_size = Vector2(160, 42)
-	_continue_endless_button.add_theme_font_size_override("font_size", 16)
+	_continue_endless_button.custom_minimum_size = Vector2(160, 46)
+	UITheme.style_button(_continue_endless_button, UITheme.ACCENT_PURPLE, 16, 12, true)
 	_continue_endless_button.visible = false
 	btn_row.add_child(_continue_endless_button)
 	_continue_endless_button.pressed.connect(_on_continue_endless)
 
 	_restart_button = Button.new()
 	_restart_button.text = "🔄 再战一局"
-	_restart_button.custom_minimum_size = Vector2(160, 42)
-	_restart_button.add_theme_font_size_override("font_size", 16)
+	_restart_button.custom_minimum_size = Vector2(160, 46)
+	UITheme.style_button(_restart_button, UITheme.ACCENT_BLUE, 16, 12, true)
 	btn_row.add_child(_restart_button)
 	_restart_button.pressed.connect(_on_restart)
 
 	var menu_btn = Button.new()
 	menu_btn.text = "🏠 返回主菜单"
-	menu_btn.custom_minimum_size = Vector2(160, 42)
-	menu_btn.add_theme_font_size_override("font_size", 16)
+	menu_btn.custom_minimum_size = Vector2(160, 46)
+	UITheme.style_button(menu_btn, UITheme.ACCENT_SLATE, 16, 12, true)
 	btn_row.add_child(menu_btn)
 	menu_btn.pressed.connect(_on_main_menu)
 

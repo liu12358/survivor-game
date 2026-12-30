@@ -1,7 +1,16 @@
-# MainMenu - 主菜单
+# MainMenu - 主菜单（星尘深空双栏商业化视觉版）
 extends Control
 
 var gt: Tween = null  # 标题光效循环 tween
+var _diff_btns: Dictionary = {}
+var _map_btns: Dictionary = {}
+var _char_btns: Dictionary = {}
+var _skin_btns: Dictionary = {}
+var _diff_label: Label
+var _map_label: Label
+var _char_label: Label
+var _passive_desc: Label
+var _skin_label: Label
 
 
 func _ready() -> void:
@@ -13,134 +22,141 @@ func _ready() -> void:
 
 
 func _create_ui() -> void:
-	# 深色渐变背景
-	var bg = ColorRect.new()
-	bg.set_anchors_preset(PRESET_FULL_RECT)
-	bg.color = Color(0.04, 0.05, 0.1)
-	add_child(bg)
+	# 动态深空星屑背景
+	UITheme.attach_starfield(self, 85)
 
-	# 顶部光晕装饰
-	var glow_top = ColorRect.new()
-	glow_top.set_anchors_preset(PRESET_TOP_WIDE)
-	glow_top.offset_bottom = 200
-	glow_top.color = Color(0.1, 0.2, 0.4, 0.15)
-	add_child(glow_top)
+	# 顶部栏：标题 + 右上角生涯战绩胶囊
+	var header = MarginContainer.new()
+	header.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	header.add_theme_constant_override("margin_left", 28)
+	header.add_theme_constant_override("margin_right", 28)
+	header.add_theme_constant_override("margin_top", 20)
+	add_child(header)
 
-	# 底部光晕装饰
-	var glow_bottom = ColorRect.new()
-	glow_bottom.set_anchors_preset(PRESET_BOTTOM_WIDE)
-	glow_bottom.offset_top = -150
-	glow_bottom.color = Color(0.15, 0.1, 0.25, 0.1)
-	add_child(glow_bottom)
+	var header_box = HBoxContainer.new()
+	header.add_child(header_box)
 
-	# 标题
+	var title_col = VBoxContainer.new()
+	title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_col.add_theme_constant_override("separation", 2)
+	header_box.add_child(title_col)
+
 	var title = Label.new()
-	title.text = "星屑割草"
-	title.add_theme_font_size_override("font_size", 48)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	title.offset_top = 40
-	title.modulate = Color(0.9, 0.95, 1.0)
-	add_child(title)
+	title.text = "✦ 星屑割草"
+	UITheme.style_label_shadow(title, 42, Color(0.96, 0.98, 1.0))
+	title_col.add_child(title)
 
-	# 标题发光效果
-	var title_glow = Label.new()
-	title_glow.text = "星屑割草"
-	title_glow.add_theme_font_size_override("font_size", 48)
-	title_glow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_glow.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	title_glow.offset_top = 40
-	title_glow.modulate = Color(0.3, 0.5, 0.9, 0.3)
-	title_glow.z_index = -1
-	add_child(title_glow)
 	gt = create_tween().set_loops()
-	gt.tween_property(title_glow, "modulate:a", 0.15, 1.5)
-	gt.tween_property(title_glow, "modulate:a", 0.35, 1.5)
+	gt.tween_property(title, "modulate", Color(0.84, 0.93, 1.0), 1.6).set_trans(Tween.TRANS_SINE)
+	gt.tween_property(title, "modulate", Color(1.0, 0.96, 0.86), 1.6).set_trans(Tween.TRANS_SINE)
 
 	var subtitle = Label.new()
-	subtitle.text = "2D 俯视角割草生存 Roguelike"
-	subtitle.add_theme_font_size_override("font_size", 14)
-	subtitle.modulate = Color(0.45, 0.55, 0.75)
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	subtitle.offset_top = 95
-	add_child(subtitle)
+	subtitle.text = "STARFALL SURVIVOR  ·  2D 星际割草 Roguelike"
+	UITheme.style_label_shadow(subtitle, 13, Color(0.55, 0.72, 0.95))
+	title_col.add_child(subtitle)
 
+	# 顶部右侧生涯胶囊
+	var s = SaveSystem.data
+	var stats_pill = PanelContainer.new()
+	stats_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	stats_pill.add_theme_stylebox_override("panel", UITheme.make_pill_style(
+		Color(0.08, 0.11, 0.20, 0.86), Color(0.95, 0.76, 0.26, 0.55), 14, 16, 10
+	))
+	header_box.add_child(stats_pill)
+
+	var stats_row = HBoxContainer.new()
+	stats_row.add_theme_constant_override("separation", 18)
+	stats_pill.add_child(stats_row)
+
+	var gold_lbl = Label.new()
+	gold_lbl.text = "💰 %d" % int(s.get("total_gold", 0))
+	UITheme.style_label_shadow(gold_lbl, 16, Color(1.0, 0.88, 0.35))
+	stats_row.add_child(gold_lbl)
+
+	var surv_lbl = Label.new()
+	var best_s := int(s.get("highest_survival", 0))
+	surv_lbl.text = "⏱ 最长 %02d:%02d" % [best_s / 60, best_s % 60]
+	UITheme.style_label_shadow(surv_lbl, 14, Color(0.76, 0.86, 0.98))
+	stats_row.add_child(surv_lbl)
+
+	var games_lbl = Label.new()
+	games_lbl.text = "🎮 %d 局" % int(s.get("total_games", 0))
+	UITheme.style_label_shadow(games_lbl, 14, Color(0.72, 0.82, 0.94))
+	stats_row.add_child(games_lbl)
+
+	# 主内容区：自适应左右双栏（适配全面屏手机与 16:9 桌面）
 	var center = CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.offset_top = 122
-	center.offset_bottom = -58
+	center.offset_top = 104
+	center.offset_bottom = -20
 	add_child(center)
 
-	# 左右双栏：左侧模式与主入口，右侧常驻出战配置卡片（720p 下零溢出、一目了然）
 	var main_hbox = HBoxContainer.new()
 	main_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	main_hbox.add_theme_constant_override("separation", 36)
+	main_hbox.add_theme_constant_override("separation", 28)
 	center.add_child(main_hbox)
 
-	var vbox = VBoxContainer.new()
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 10)
-	main_hbox.add_child(vbox)
+	# ─── 左栏：主战入口 + 2×2 功能快捷网格 ───
+	var left_col = VBoxContainer.new()
+	left_col.custom_minimum_size = Vector2(360, 0)
+	left_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	left_col.add_theme_constant_override("separation", 12)
+	main_hbox.add_child(left_col)
 
-	var level_btn = _make_button("🏰 关卡模式 — 存活 15 分钟", Color(0.2, 0.5, 0.85))
+	var level_btn = _make_cta_button("🏰  关卡模式  ·  挑战暗影领主", UITheme.ACCENT_BLUE, 64, 20)
 	level_btn.pressed.connect(func(): _start_game("level"))
-	vbox.add_child(level_btn)
+	left_col.add_child(level_btn)
 
-	var inf_btn = _make_button("♾️ 无尽模式 — 无限挑战", Color(0.7, 0.3, 0.65))
+	var inf_btn = _make_cta_button("♾️  无尽模式  ·  极限割草冲榜", UITheme.ACCENT_PURPLE, 58, 18)
 	inf_btn.pressed.connect(func(): _start_game("infinite"))
-	vbox.add_child(inf_btn)
+	left_col.add_child(inf_btn)
 
-	var spacer1 = Control.new()
-	spacer1.custom_minimum_size = Vector2(0, 6)
-	vbox.add_child(spacer1)
+	var sp := Control.new()
+	sp.custom_minimum_size = Vector2(0, 6)
+	left_col.add_child(sp)
 
-	var shop_btn = _make_button("🛒 星尘商店", Color(0.65, 0.45, 0.12))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	left_col.add_child(grid)
+
+	var shop_btn = _make_cta_button("🛒 星尘商店", UITheme.ACCENT_GOLD, 52, 16)
+	shop_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	shop_btn.pressed.connect(_on_shop)
-	vbox.add_child(shop_btn)
+	grid.add_child(shop_btn)
 
-	var codex_btn = _make_button("📖 图鉴 · 武器/怪物", Color(0.25, 0.52, 0.55))
+	var codex_btn = _make_cta_button("📖 图鉴配方", UITheme.ACCENT_CYAN, 52, 16)
+	codex_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	codex_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/codex.tscn"))
-	vbox.add_child(codex_btn)
+	grid.add_child(codex_btn)
 
-	var settings_btn = _make_button("⚙️ 设置", Color(0.32, 0.36, 0.48))
+	var settings_btn = _make_cta_button("⚙️ 游戏设置", UITheme.ACCENT_SLATE, 50, 16)
+	settings_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	settings_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/settings.tscn"))
-	vbox.add_child(settings_btn)
+	grid.add_child(settings_btn)
 
-	var quit_btn = _make_button("🚪 退出", Color(0.45, 0.16, 0.18))
+	var quit_btn = _make_cta_button("🚪 退出游戏", UITheme.ACCENT_RED, 50, 16)
+	quit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	quit_btn.pressed.connect(_on_quit)
-	vbox.add_child(quit_btn)
+	grid.add_child(quit_btn)
 
-	# 右栏：出战配置卡片
+	# ─── 右栏：星尘磨砂出战配置卡片 ───
 	var config_card = PanelContainer.new()
-	config_card.custom_minimum_size = Vector2(460, 0)
-	var card_style = StyleBoxFlat.new()
-	card_style.bg_color = Color(0.08, 0.11, 0.18, 0.88)
-	card_style.border_width_left = 2
-	card_style.border_width_right = 2
-	card_style.border_width_top = 2
-	card_style.border_width_bottom = 2
-	card_style.border_color = Color(0.28, 0.42, 0.68, 0.65)
-	card_style.corner_radius_top_left = 14
-	card_style.corner_radius_top_right = 14
-	card_style.corner_radius_bottom_left = 14
-	card_style.corner_radius_bottom_right = 14
-	card_style.content_margin_left = 20
-	card_style.content_margin_right = 20
-	card_style.content_margin_top = 16
-	card_style.content_margin_bottom = 16
-	config_card.add_theme_stylebox_override("panel", card_style)
+	config_card.custom_minimum_size = Vector2(540, 0)
+	config_card.add_theme_stylebox_override("panel", UITheme.make_card_style(
+		Color(0.07, 0.10, 0.18, 0.90), Color(0.32, 0.52, 0.86, 0.70), 16, 20, 16, 14
+	))
 	main_hbox.add_child(config_card)
 
 	var settings_box = VBoxContainer.new()
 	settings_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	settings_box.add_theme_constant_override("separation", 8)
+	settings_box.add_theme_constant_override("separation", 10)
 	config_card.add_child(settings_box)
 
 	var cfg_title = Label.new()
 	cfg_title.text = "✦ 出战配置 ✦"
-	cfg_title.add_theme_font_size_override("font_size", 16)
-	cfg_title.modulate = Color(0.75, 0.88, 1.0)
+	UITheme.style_label_shadow(cfg_title, 17, Color(0.86, 0.93, 1.0))
 	cfg_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	settings_box.add_child(cfg_title)
 
@@ -150,26 +166,14 @@ func _create_ui() -> void:
 	_build_skin(settings_box)
 	_build_seed(settings_box)
 
-	var stats_label = Label.new()
-	var s = SaveSystem.data
-	stats_label.text = "总金币: %d  |  最长存活: %d秒  |  总局数: %d" % [s["total_gold"], int(s["highest_survival"]), s["total_games"]]
-	stats_label.add_theme_font_size_override("font_size", 13)
-	stats_label.modulate = Color(0.5, 0.6, 0.7)
-	stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	stats_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	stats_label.offset_bottom = -36
-	add_child(stats_label)
-
 
 func _build_difficulty(box: VBoxContainer) -> void:
-	var diff_label = Label.new()
-	diff_label.text = "难度: " + _get_diff_name()
-	diff_label.add_theme_font_size_override("font_size", 14)
-	diff_label.modulate = Color(0.6, 0.7, 0.8)
-	diff_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(diff_label)
+	_diff_label = Label.new()
+	_diff_label.text = "难度：" + _get_diff_name()
+	UITheme.style_label_shadow(_diff_label, 13, Color(0.68, 0.78, 0.92))
+	box.add_child(_diff_label)
+
 	var row = HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 6)
 	box.add_child(row)
 	var diff_list = [
@@ -179,221 +183,223 @@ func _build_difficulty(box: VBoxContainer) -> void:
 		{"id": "nightmare", "text": "🔥 噩梦"},
 		{"id": "starfall", "text": "⭐ 星落"},
 	]
+	_diff_btns.clear()
 	for d in diff_list:
 		var btn = Button.new()
 		btn.text = d["text"]
-		btn.custom_minimum_size = Vector2(70, 28)
-		btn.add_theme_font_size_override("font_size", 12)
-		btn.pressed.connect(func(id=d["id"]):
-			GameState.current_difficulty = id
-			diff_label.text = "难度: " + _get_diff_name()
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.custom_minimum_size = Vector2(0, 34)
+		var did: String = d["id"]
+		btn.pressed.connect(func():
+			GameState.current_difficulty = did
+			_play_click()
+			_refresh_diff_btns()
 		)
 		row.add_child(btn)
+		_diff_btns[did] = btn
+	_refresh_diff_btns()
+
+
+func _refresh_diff_btns() -> void:
+	_diff_label.text = "难度：" + _get_diff_name()
+	for did in _diff_btns:
+		UITheme.style_chip(_diff_btns[did], GameState.current_difficulty == did, UITheme.ACCENT_GOLD)
 
 
 func _build_map(box: VBoxContainer) -> void:
-	var map_label = Label.new()
-	map_label.text = "地图: " + _get_map_name()
-	map_label.add_theme_font_size_override("font_size", 14)
-	map_label.modulate = Color(0.6, 0.7, 0.8)
-	map_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(map_label)
+	_map_label = Label.new()
+	_map_label.text = "地图：" + _get_map_name()
+	UITheme.style_label_shadow(_map_label, 13, Color(0.68, 0.78, 0.92))
+	box.add_child(_map_label)
+
 	var row = HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 6)
 	box.add_child(row)
+	_map_btns.clear()
 	for map_id in GameState.MAPS:
 		var cfg = GameState.MAPS[map_id]
 		var btn = Button.new()
 		btn.text = cfg["name"]
-		btn.custom_minimum_size = Vector2(80, 28)
-		btn.add_theme_font_size_override("font_size", 12)
-		btn.pressed.connect(func(mid=map_id):
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.custom_minimum_size = Vector2(0, 34)
+		var mid: String = map_id
+		btn.pressed.connect(func():
 			GameState.current_map = mid
-			map_label.text = "地图: " + _get_map_name()
-			if has_node("/root/AudioManager"):
-				get_node("/root/AudioManager").play_sfx_ui_click()
+			_play_click()
+			_refresh_map_btns()
 		)
-		if GameState.current_map == map_id:
-			btn.modulate = Color(1.2, 1.2, 1.2)
 		row.add_child(btn)
+		_map_btns[mid] = btn
+	_refresh_map_btns()
+
+
+func _refresh_map_btns() -> void:
+	_map_label.text = "地图：" + _get_map_name()
+	for mid in _map_btns:
+		UITheme.style_chip(_map_btns[mid], GameState.current_map == mid, UITheme.ACCENT_BLUE)
 
 
 func _build_character(box: VBoxContainer) -> void:
-	var char_label = Label.new()
-	char_label.text = "角色: " + _get_char_name()
-	char_label.add_theme_font_size_override("font_size", 14)
-	char_label.modulate = Color(0.6, 0.7, 0.8)
-	char_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(char_label)
-
-	# 被动能力描述
-	var passive_desc = Label.new()
-	passive_desc.text = _get_char_passive()
-	passive_desc.add_theme_font_size_override("font_size", 11)
-	passive_desc.modulate = Color(0.4, 0.7, 0.9)
-	passive_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(passive_desc)
+	_char_label = Label.new()
+	_char_label.text = "角色：" + _get_char_name()
+	UITheme.style_label_shadow(_char_label, 13, Color(0.68, 0.78, 0.92))
+	box.add_child(_char_label)
 
 	var row = HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 6)
 	box.add_child(row)
 	var unlocked_chars = SaveSystem.data.get("unlocked_characters", ["mage"])
 	var char_list = [
-		{"id": "mage", "text": "🧙 法师", "hint": "初始可用", "passive": "⭐ 星尘共鸣：每5级武器范围+5%"},
-		{"id": "argo", "text": "⚔️ 剑圣", "hint": "击杀BOSS", "passive": "⚔️ 剑气纵横：近战击杀10%触发360°剑气"},
-		{"id": "selene", "text": "🏹 弓手", "hint": "累计杀1万只", "passive": "🎯 鹰眼：射程+25%，暴击+10%"},
-		{"id": "little_fried_egg", "text": "🍳 小煎蛋", "hint": "累计5局", "passive": "🌋 炽热之心：灼烧持续时间翻倍"},
+		{"id": "mage", "text": "🧙 法师", "hint": "初始可用"},
+		{"id": "argo", "text": "⚔️ 剑圣", "hint": "击杀BOSS解锁"},
+		{"id": "selene", "text": "🏹 弓手", "hint": "累计杀1万只解锁"},
+		{"id": "little_fried_egg", "text": "🍳 小煎蛋", "hint": "累计5局解锁"},
 	]
+	_char_btns.clear()
 	for c in char_list:
 		var cbtn = Button.new()
-		var is_unlocked = c["id"] in unlocked_chars
+		var cid: String = c["id"]
+		var is_unlocked: bool = cid in unlocked_chars
 		cbtn.text = c["text"] if is_unlocked else c["text"] + "🔒"
 		cbtn.disabled = not is_unlocked
-		cbtn.custom_minimum_size = Vector2(82, 28)
-		cbtn.add_theme_font_size_override("font_size", 12)
+		cbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cbtn.custom_minimum_size = Vector2(0, 36)
 		cbtn.tooltip_text = c["hint"] if not is_unlocked else ""
 		if is_unlocked:
-			var cid = c["id"]
-			var cpassive = c["passive"]
 			cbtn.pressed.connect(func():
 				GameState.current_character = cid
-				char_label.text = "角色: " + _get_char_name()
-				passive_desc.text = cpassive
-				# 角色选择按钮点击音效
-				if has_node("/root/AudioManager"):
-					get_node("/root/AudioManager").play_sfx_ui_click()
+				_play_click()
+				_refresh_char_btns()
 			)
 		row.add_child(cbtn)
+		_char_btns[cid] = cbtn
+
+	# 被动描述胶囊
+	var passive_panel = PanelContainer.new()
+	passive_panel.add_theme_stylebox_override("panel", UITheme.make_pill_style(
+		Color(0.06, 0.11, 0.22, 0.75), Color(0.32, 0.62, 0.96, 0.35), 8, 10, 6
+	))
+	box.add_child(passive_panel)
+
+	_passive_desc = Label.new()
+	_passive_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UITheme.style_label_shadow(_passive_desc, 12, Color(0.55, 0.84, 1.0))
+	passive_panel.add_child(_passive_desc)
+
+	_refresh_char_btns()
+
+
+func _refresh_char_btns() -> void:
+	_char_label.text = "角色：" + _get_char_name()
+	_passive_desc.text = _get_char_passive()
+	for cid in _char_btns:
+		UITheme.style_chip(_char_btns[cid], GameState.current_character == cid, UITheme.ACCENT_CYAN)
 
 
 func _build_skin(box: VBoxContainer) -> void:
-	var skin_label = Label.new()
-	skin_label.text = "皮肤: " + _get_skin_name()
-	skin_label.add_theme_font_size_override("font_size", 14)
-	skin_label.modulate = Color(0.6, 0.7, 0.8)
-	skin_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(skin_label)
+	_skin_label = Label.new()
+	_skin_label.text = "皮肤：" + _get_skin_name()
+	UITheme.style_label_shadow(_skin_label, 13, Color(0.68, 0.78, 0.92))
+	box.add_child(_skin_label)
+
 	var row = HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 5)
+	row.add_theme_constant_override("separation", 6)
 	box.add_child(row)
-	var btns := {}
+	_skin_btns.clear()
 	for sid in GameState.SKINS:
 		var sbtn = Button.new()
-		sbtn.custom_minimum_size = Vector2(74, 26)
-		sbtn.add_theme_font_size_override("font_size", 11)
-		# 用 StyleBoxFlat 设置按钮背景色为皮肤颜色（替代 modulate 整体染色，保证文字可读）
-		var skin_style = StyleBoxFlat.new()
-		skin_style.bg_color = GameState.SKINS[sid]["color"]
-		skin_style.corner_radius_top_left = 6
-		skin_style.corner_radius_top_right = 6
-		skin_style.corner_radius_bottom_left = 6
-		skin_style.corner_radius_bottom_right = 6
-		sbtn.add_theme_stylebox_override("normal", skin_style)
-		var skin_hover = skin_style.duplicate()
-		skin_hover.bg_color = GameState.SKINS[sid]["color"].lightened(0.2)
-		sbtn.add_theme_stylebox_override("hover", skin_hover)
-		# 根据背景亮度自动选择文字颜色，保证可读性
-		var bg_col = GameState.SKINS[sid]["color"]
-		var lum = 0.299 * bg_col.r + 0.587 * bg_col.g + 0.114 * bg_col.b
-		var text_col = Color.BLACK if lum > 0.5 else Color.WHITE
-		sbtn.add_theme_color_override("font_color", text_col)
-		sbtn.add_theme_color_override("font_hover_color", text_col)
+		sbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sbtn.custom_minimum_size = Vector2(0, 32)
+		sbtn.add_theme_font_size_override("font_size", 12)
 		row.add_child(sbtn)
-		btns[sid] = sbtn
-		sbtn.pressed.connect(func(id=sid):
+		_skin_btns[sid] = sbtn
+		var id: String = sid
+		sbtn.pressed.connect(func():
 			if id in SaveSystem.data["unlocked_skins"]:
 				SaveSystem.select_skin(id)
-				if has_node("/root/AudioManager"):
-					get_node("/root/AudioManager").play_sfx_ui_click()
+				_play_click()
 			elif SaveSystem.buy_skin(id):
 				if has_node("/root/AudioManager"):
 					get_node("/root/AudioManager").play_sfx_levelup()
-				var tm = get_tree().get_first_node_in_group("toast_manager")
-				if tm and tm.has_method("show_system"):
-					tm.show_system("皮肤「%s」已解锁！" % GameState.SKINS[id]["name"])
-			skin_label.text = "皮肤: " + _get_skin_name()
-			_refresh_skin_btns(btns)
+			_refresh_skin_btns()
 		)
-	_refresh_skin_btns(btns)
+	_refresh_skin_btns()
 
 
-func _refresh_skin_btns(btns: Dictionary) -> void:
-	for sid in btns:
+func _refresh_skin_btns() -> void:
+	_skin_label.text = "皮肤：" + _get_skin_name()
+	var unlocked = SaveSystem.data.get("unlocked_skins", ["default"])
+	for sid in _skin_btns:
 		var sk = GameState.SKINS[sid]
-		var is_unlocked = sid in SaveSystem.data.get("unlocked_skins", ["default"])
+		var sbtn: Button = _skin_btns[sid]
+		var is_unlocked: bool = sid in unlocked
+		var is_sel: bool = (sid == GameState.selected_skin)
 		if not is_unlocked:
-			btns[sid].text = "%s🔒%d" % [sk["name"], int(sk["price"])]
-		elif sid == GameState.selected_skin:
-			btns[sid].text = "✓" + str(sk["name"])
+			sbtn.text = "%s🔒%d" % [sk["name"], int(sk["price"])]
+		elif is_sel:
+			sbtn.text = "✓ " + str(sk["name"])
 		else:
-			btns[sid].text = str(sk["name"])
+			sbtn.text = str(sk["name"])
+		var bg_col: Color = sk["color"]
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(clampf(bg_col.r * 0.72, 0.0, 1.0), clampf(bg_col.g * 0.72, 0.0, 1.0), clampf(bg_col.b * 0.72, 0.0, 1.0), 0.92)
+		st.border_width_left = 2 if is_sel else 1
+		st.border_width_right = 2 if is_sel else 1
+		st.border_width_top = 2 if is_sel else 1
+		st.border_width_bottom = 2 if is_sel else 1
+		st.border_color = Color(1.0, 0.92, 0.45, 1.0) if is_sel else Color(1, 1, 1, 0.25)
+		st.corner_radius_top_left = 8
+		st.corner_radius_top_right = 8
+		st.corner_radius_bottom_left = 8
+		st.corner_radius_bottom_right = 8
+		sbtn.add_theme_stylebox_override("normal", st)
+		var hov := st.duplicate()
+		hov.bg_color = st.bg_color.lightened(0.15)
+		sbtn.add_theme_stylebox_override("hover", hov)
+		sbtn.add_theme_stylebox_override("pressed", hov)
+		var lum := 0.299 * st.bg_color.r + 0.587 * st.bg_color.g + 0.114 * st.bg_color.b
+		var txt_col := Color(0.08, 0.08, 0.12) if lum > 0.55 else Color.WHITE
+		sbtn.add_theme_color_override("font_color", txt_col)
+		sbtn.add_theme_color_override("font_hover_color", txt_col)
 
 
 func _build_seed(box: VBoxContainer) -> void:
 	var row = HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
 	box.add_child(row)
+	var lbl = Label.new()
+	lbl.text = "🌱 随机种子"
+	UITheme.style_label_shadow(lbl, 12, Color(0.62, 0.72, 0.85))
+	row.add_child(lbl)
+
 	var seed_input = LineEdit.new()
-	seed_input.placeholder_text = "🌱 种子（留空随机）"
-	seed_input.custom_minimum_size = Vector2(200, 28)
+	seed_input.placeholder_text = "留空随机生成（输入相同种子可复刻地图与掉率）"
+	seed_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	seed_input.custom_minimum_size = Vector2(0, 32)
+	seed_input.add_theme_font_size_override("font_size", 12)
+	seed_input.add_theme_stylebox_override("normal", UITheme.make_pill_style(
+		Color(0.05, 0.07, 0.13, 0.9), Color(0.28, 0.40, 0.62, 0.55), 8, 10, 4
+	))
 	seed_input.text = GameState.game_seed
 	seed_input.text_changed.connect(func(t): GameState.game_seed = t)
 	row.add_child(seed_input)
 
 
-func _make_button(text: String, color: Color) -> Button:
+func _make_cta_button(text: String, color: Color, height: int = 54, font_size: int = 18) -> Button:
 	var btn = Button.new()
 	btn.text = text
-	btn.custom_minimum_size = Vector2(280, 50)
-	btn.add_theme_font_size_override("font_size", 18)
-
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color(color.r * 0.6, color.g * 0.6, color.b * 0.6, 0.85)
-	style.border_width_left = 2
-	style.border_width_right = 2
-	style.border_width_top = 2
-	style.border_width_bottom = 2
-	style.border_color = Color(color.r * 1.2, color.g * 1.2, color.b * 1.2, 0.6)
-	style.corner_radius_top_left = 10
-	style.corner_radius_top_right = 10
-	style.corner_radius_bottom_left = 10
-	style.corner_radius_bottom_right = 10
-	style.content_margin_left = 24
-	style.content_margin_right = 24
-	style.content_margin_top = 12
-	style.content_margin_bottom = 12
-	btn.add_theme_stylebox_override("normal", style)
-
-	var hover = style.duplicate()
-	hover.bg_color = Color(color.r * 0.8, color.g * 0.8, color.b * 0.8, 0.95)
-	hover.border_color = Color(color.r * 1.5, color.g * 1.5, color.b * 1.5, 0.8)
-	btn.add_theme_stylebox_override("hover", hover)
-
-	var pressed = style.duplicate()
-	pressed.bg_color = Color(color.r * 0.4, color.g * 0.4, color.b * 0.4, 0.9)
-	btn.add_theme_stylebox_override("pressed", pressed)
-
-	# 悬停微缩放动效 + 点击音效
-	btn.pivot_offset = btn.custom_minimum_size * 0.5
-	btn.mouse_entered.connect(func():
-		btn.create_tween().tween_property(btn, "scale", Vector2(1.03, 1.03), 0.08)
-	)
-	btn.mouse_exited.connect(func():
-		btn.create_tween().tween_property(btn, "scale", Vector2.ONE, 0.08)
-	)
-	btn.pressed.connect(func():
-		if has_node("/root/AudioManager"):
-			get_node("/root/AudioManager").play_sfx_ui_click()
-	)
-
+	btn.custom_minimum_size = Vector2(0, height)
+	UITheme.style_button(btn, color, font_size, 12, true)
+	btn.pressed.connect(_play_click)
 	return btn
 
 
+func _play_click() -> void:
+	if has_node("/root/AudioManager"):
+		get_node("/root/AudioManager").play_sfx_ui_click()
+
+
 func _start_game(mode: String = "level") -> void:
-	# 停止标题光效循环 tween，避免切换场景后仍在后台运行
 	if gt:
 		gt.kill()
 	gt = null
@@ -434,10 +440,10 @@ func _get_char_name() -> String:
 
 func _get_char_passive() -> String:
 	match GameState.current_character:
-		"argo": return "⚔️ 剑气纵横：近战击杀10%触发360°剑气"
-		"selene": return "🎯 鹰眼：射程+25%，暴击+10%"
+		"argo": return "⚔️ 剑气纵横：近战击杀 10% 触发 360° 剑气"
+		"selene": return "🎯 鹰眼：射程 +25%，暴击率 +10%"
 		"little_fried_egg": return "🌋 炽热之心：灼烧持续时间翻倍"
-		_: return "⭐ 星尘共鸣：每5级武器范围+5%"
+		_: return "⭐ 星尘共鸣：每 5 级武器范围 +5%"
 
 
 func _get_skin_name() -> String:

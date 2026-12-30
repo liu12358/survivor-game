@@ -3,7 +3,7 @@
 extends CanvasLayer
 
 var _overlay: ColorRect
-var _panel: Panel
+var _panel: PanelContainer
 var _is_paused: bool = false
 var _seed_label: Label
 var _weapon_label: Label
@@ -43,16 +43,17 @@ func _create_ui() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(center)
 
-	_panel = Panel.new()
-	_panel.custom_minimum_size = Vector2(320, 420)
+	_panel = PanelContainer.new()
+	_panel.custom_minimum_size = Vector2(400, 0)
 	center.add_child(_panel)
 
-	_panel.add_theme_stylebox_override("panel", GameState.get_shared_panel_style())
+	_panel.add_theme_stylebox_override("panel", UITheme.make_card_style(
+		Color(0.08, 0.11, 0.19, 0.96), Color(0.36, 0.56, 0.88, 0.72), 16, 24, 20, 14
+	))
 
 	var vbox = VBoxContainer.new()
-	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 12)
+	vbox.add_theme_constant_override("separation", 10)
 	_panel.add_child(vbox)
 
 	var title = Label.new()
@@ -110,60 +111,32 @@ func _create_ui() -> void:
 	# 首次填充 Build 概览（后续在 _on_paused 中刷新）
 	_update_build_overview()
 
-	# 按钮样式
-	var btn_style = StyleBoxFlat.new()
-	btn_style.bg_color = Color(0.2, 0.25, 0.35, 0.9)
-	btn_style.border_width_left = 1
-	btn_style.border_width_right = 1
-	btn_style.border_width_top = 1
-	btn_style.border_width_bottom = 1
-	btn_style.border_color = Color(0.4, 0.5, 0.7, 0.5)
-	btn_style.corner_radius_top_left = 8
-	btn_style.corner_radius_top_right = 8
-	btn_style.corner_radius_bottom_left = 8
-	btn_style.corner_radius_bottom_right = 8
-	btn_style.content_margin_left = 16
-	btn_style.content_margin_right = 16
-	btn_style.content_margin_top = 8
-	btn_style.content_margin_bottom = 8
-
-	var btn_hover = btn_style.duplicate()
-	btn_hover.bg_color = Color(0.25, 0.35, 0.5, 0.95)
-	btn_hover.border_color = Color(0.5, 0.7, 1.0, 0.7)
-
+	# 统一使用星尘主题按钮
 	var resume_btn = Button.new()
 	resume_btn.text = "▶ 继续游戏"
-	resume_btn.custom_minimum_size = Vector2(240, 42)
-	resume_btn.add_theme_font_size_override("font_size", 16)
-	resume_btn.add_theme_stylebox_override("normal", btn_style)
-	resume_btn.add_theme_stylebox_override("hover", btn_hover)
+	resume_btn.custom_minimum_size = Vector2(280, 46)
+	UITheme.style_button(resume_btn, UITheme.ACCENT_BLUE, 16, 12, true)
 	vbox.add_child(resume_btn)
 	resume_btn.pressed.connect(_on_resume)
 
 	var restart_btn = Button.new()
 	restart_btn.text = "🔄 重新开始"
-	restart_btn.custom_minimum_size = Vector2(240, 42)
-	restart_btn.add_theme_font_size_override("font_size", 16)
-	restart_btn.add_theme_stylebox_override("normal", btn_style)
-	restart_btn.add_theme_stylebox_override("hover", btn_hover)
+	restart_btn.custom_minimum_size = Vector2(280, 44)
+	UITheme.style_button(restart_btn, UITheme.ACCENT_CYAN, 16, 12, true)
 	vbox.add_child(restart_btn)
 	restart_btn.pressed.connect(_on_restart)
 
 	var menu_btn = Button.new()
 	menu_btn.text = "🏠 返回主菜单"
-	menu_btn.custom_minimum_size = Vector2(240, 42)
-	menu_btn.add_theme_font_size_override("font_size", 16)
-	menu_btn.add_theme_stylebox_override("normal", btn_style)
-	menu_btn.add_theme_stylebox_override("hover", btn_hover)
+	menu_btn.custom_minimum_size = Vector2(280, 44)
+	UITheme.style_button(menu_btn, UITheme.ACCENT_SLATE, 16, 12, true)
 	vbox.add_child(menu_btn)
 	menu_btn.pressed.connect(_on_to_menu)
 
 	var quit_btn = Button.new()
 	quit_btn.text = "🚪 退出游戏"
-	quit_btn.custom_minimum_size = Vector2(240, 42)
-	quit_btn.add_theme_font_size_override("font_size", 16)
-	quit_btn.add_theme_stylebox_override("normal", btn_style)
-	quit_btn.add_theme_stylebox_override("hover", btn_hover)
+	quit_btn.custom_minimum_size = Vector2(280, 44)
+	UITheme.style_button(quit_btn, UITheme.ACCENT_RED, 16, 12, true)
 	vbox.add_child(quit_btn)
 	quit_btn.pressed.connect(_on_quit)
 
@@ -247,6 +220,8 @@ func _on_resumed() -> void:
 func _on_resume() -> void:
 	get_tree().paused = false
 	GameState.is_paused = false
+	if has_node("/root/AudioManager"):
+		get_node("/root/AudioManager").set_bgm_ducked(false)
 	EventBus.game_resumed.emit()
 
 

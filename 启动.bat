@@ -1,2 +1,2 @@
 @echo off
-start "" "Godot.exe" --path "D:\agentwork\survivor-game"
+start "" "%~dp0Godot.exe" --path "%~dp0."

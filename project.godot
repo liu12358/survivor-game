@@ -32,7 +32,8 @@ window/size/resizable=true
 window/size/borderless=false
 window/size/fullscreen=false
 window/stretch/mode="canvas_items"
-window/stretch/aspect="keep"
+window/stretch/aspect="expand"
+window/handheld/orientation=0
 
 [rendering]
 

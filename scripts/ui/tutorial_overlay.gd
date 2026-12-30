@@ -12,8 +12,8 @@ var _tutorial_active: bool = false
 const LAYER: int = 55
 const TUTORIAL_STEPS := {
 	"first_move": {
-		"title": "移动",
-		"desc": "使用 WASD 或方向键移动角色\n收集蓝色经验宝石升级！",
+		"title": "移动与走位",
+		"desc": "手机按住屏幕任意位置拖动摇杆移动\n（电脑支持 WASD / 方向键），收集蓝色经验宝石升级！",
 		"highlight_rect": null,
 	},
 	"first_level_up": {
@@ -120,15 +120,15 @@ func _build() -> void:
 
 	var skip_btn = Button.new()
 	skip_btn.text = "跳过引导"
-	skip_btn.custom_minimum_size = Vector2(100, 36)
-	skip_btn.add_theme_font_size_override("font_size", 13)
+	skip_btn.custom_minimum_size = Vector2(124, 42)
+	UITheme.style_button(skip_btn, UITheme.ACCENT_SLATE, 14, 10, true)
 	skip_btn.pressed.connect(_skip_all)
 	btn_row.add_child(skip_btn)
 
 	var next_btn = Button.new()
 	next_btn.text = "下一步 →"
-	next_btn.custom_minimum_size = Vector2(120, 36)
-	next_btn.add_theme_font_size_override("font_size", 14)
+	next_btn.custom_minimum_size = Vector2(138, 42)
+	UITheme.style_button(next_btn, UITheme.ACCENT_BLUE, 15, 10, true)
 	next_btn.pressed.connect(_advance)
 	btn_row.add_child(next_btn)
 
